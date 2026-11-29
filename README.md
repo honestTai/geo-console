@@ -16,7 +16,7 @@
 [![Docs](https://img.shields.io/badge/user%20guide-21%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
 [![Self-hosted](https://img.shields.io/badge/deploy-Docker%20%C2%B7%20self--hosted-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
-**[Quick start](#-quick-start) · [Capabilities](#-capabilities) · [Docs](#-documentation) · [Interactive demo](https://www.honesttai.com/interactive/preview.html)**
+**[Quick start](#-quick-start) · [Capabilities](#-capabilities) · [Docs](#-documentation)**
 
 **English** · [简体中文](README.zh-CN.md)
 

@@ -16,7 +16,7 @@
 [![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-21%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
 [![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E8%87%AA%E8%A1%8C%E9%83%A8%E7%BD%B2-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
-**[快速开始](#-快速开始) · [核心能力](#-核心能力) · [开发文档](#-开发文档) · [交互演示](https://www.honesttai.com/interactive/preview.html)**
+**[快速开始](#-快速开始) · [核心能力](#-核心能力) · [开发文档](#-开发文档)**
 
 [English](README.md) · **简体中文**
 
