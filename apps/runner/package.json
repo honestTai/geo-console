@@ -1,0 +1,25 @@
+{
+	"name": "@geo/runner",
+	"version": "0.1.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"type": "module",
+	"scripts": {
+		"start": "tsx src/index.ts",
+		"agent:builtin": "tsx src/builtin-agent-cli.ts",
+		"build": "tsc --noEmit",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --testTimeout=15000"
+	},
+	"dependencies": {
+		"@geo/logging": "workspace:*",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@geo/core": "workspace:*",
+		"@types/node": "^26.2.0",
+		"tsx": "^4.23.12",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.10"
+	}
+}
