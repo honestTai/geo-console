@@ -1,4 +1,4 @@
-import type { Database } from "@geo/core";
+import { type Database, sweepExpiredAgentTasks } from "@geo/core";
 
 /** Exhausted leases are not claimable. Converge jobs and their dependent state even after the final crash. */
 export async function sweepTerminalLeases(database: Database): Promise<number> {
@@ -31,5 +31,6 @@ export async function sweepTerminalLeases(database: Database): Promise<number> {
 				[row.payload.sessionId],
 			);
 	}
-	return expired.affectedRows;
+	const agentTasksExpired = await sweepExpiredAgentTasks(database);
+	return expired.affectedRows + agentTasksExpired;
 }

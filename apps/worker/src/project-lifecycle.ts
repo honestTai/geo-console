@@ -40,6 +40,7 @@ export async function changeProjectLifecycle(
 			 OR EXISTS(SELECT 1 FROM agent_runs WHERE project_id=$1 AND status IN ('queued','running'))
 			 OR EXISTS(SELECT 1 FROM semantic_parse_runs WHERE project_id=$1 AND status IN ('queued','running'))
 			 OR EXISTS(SELECT 1 FROM answer_analysis_runs WHERE project_id=$1 AND status IN ('queued','running'))
+			 OR EXISTS(SELECT 1 FROM agent_tasks WHERE project_id=$1 AND status IN ('pending','leased'))
 			 OR EXISTS(SELECT 1 FROM agent_sessions WHERE project_id=$1 AND status IN ('running','waiting_job') AND cancelled_at IS NULL)`,
 				[projectId],
 			)

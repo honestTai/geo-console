@@ -18,6 +18,10 @@ export const resourceResolvers = {
 	knowledge_asset: "SELECT organization_id,project_id FROM customer_knowledge_assets WHERE id=$1",
 	publication_channel: "SELECT organization_id,project_id FROM publication_channels WHERE id=$1",
 	publication_order: "SELECT organization_id,project_id FROM publication_orders WHERE id=$1",
+	platform_agent: "SELECT organization_id FROM agents WHERE id=$1",
+	agent_runner: "SELECT organization_id FROM runners WHERE id=$1",
+	agent_task: "SELECT organization_id,project_id FROM agent_tasks WHERE id=$1",
+	agent_event: "SELECT organization_id,project_id FROM event_inbox WHERE id=$1",
 	drift_alert:
 		"SELECT p.organization_id,p.id AS project_id FROM drift_alerts d JOIN projects p ON p.id=d.project_id WHERE d.id=$1",
 	member: "SELECT organization_id,id AS owner_user_id FROM users WHERE id=$1",
@@ -28,7 +32,9 @@ export async function resolveResource(database: Database, type: ResourceType, id
 	const sql = resourceResolvers[type];
 	if (!sql) return null;
 	const row = (
-		await database.query<{ organization_id: string; project_id?: string; owner_user_id?: string | null }>(sql, [id])
+		await database.query<{ organization_id: string; project_id?: string | null; owner_user_id?: string | null }>(sql, [
+			id,
+		])
 	).rows[0];
 	if (
 		row?.project_id &&
@@ -36,7 +42,7 @@ export async function resolveResource(database: Database, type: ResourceType, id
 	)
 		return null;
 	return row
-		? { organizationId: row.organization_id, projectId: row.project_id, ownerUserId: row.owner_user_id }
+		? { organizationId: row.organization_id, projectId: row.project_id ?? undefined, ownerUserId: row.owner_user_id }
 		: null;
 }
 export async function resolveArtifact(database: Database, key: string): Promise<(Resource & { kind: string }) | null> {

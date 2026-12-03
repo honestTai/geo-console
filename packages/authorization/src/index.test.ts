@@ -60,6 +60,10 @@ describe("authorization semantics", () => {
 				.reason,
 		).toBe("wrong_owner");
 		expect(decide(principal, policy, { organizationId: "o", projectId: "a" }).allowed).toBe(true);
+		const orgPolicy: Policy = { ...policy, scope: "organization" };
+		expect(decide(principal, orgPolicy, { organizationId: "o" }).allowed).toBe(true);
+		expect(decide(principal, orgPolicy, { organizationId: "o", projectId: "a" }).allowed).toBe(true);
+		expect(decide(principal, orgPolicy, { organizationId: "o", projectId: "b" }).reason).toBe("wrong_project");
 	});
 	it("keeps suspension and disabled policy effective even for system administrators", () => {
 		const admin = { ...principal, systemAdmin: true };

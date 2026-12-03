@@ -80,7 +80,7 @@ function resourceDecision(principal: Principal, policy: Policy, resource: Resour
 		if (!resource.organizationId) return "missing_resource";
 		if (resource.organizationId !== principal.organizationId) return "wrong_organization";
 	}
-	if (policy.scope === "project") {
+	if (policy.scope === "project" || (policy.scope !== "system" && Boolean(resource.projectId))) {
 		if (!resource.projectId) return "missing_resource";
 		if (!principal.projects.all && !principal.projects.ids.includes(resource.projectId)) return "wrong_project";
 	}
