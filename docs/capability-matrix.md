@@ -1,6 +1,6 @@
 # 云端 GEO 能力矩阵
 
-多 Agent 协作总控底座（P1）：新增机构级“Agent 总控台”（门禁待办、任务与 Run 记录、Agent 与本地 Runner 令牌、版本化事件路由规则）与本地 `@geo/runner` 执行器。支持事件按 `(organization_id, source, dedupe_key)` 去重与同对象窗口合并、按能力匹配在线 Runner、租约领取/续租/掉线重排与过期清扫、内置最小 CLI Agent 隔离目录执行及本机回环 MCP 代理（单次 Run 短期令牌 `grun.*`，P1 仅暴露只读 `read_task_context`）。平台不替 Agent 选模型，自报模型与自报用量保持未验证披露（未上报为 `null`，不估算）；新增 Agent、主控设置与规则变更均受权限门控并写审计。ACP 外部客户端、知识库 Vault、浏览器采样与评论回复不在 P1 实现范围，见 `docs/multi-agent-platform-design.md`。
+多 Agent 协作总控与受控网关（P1–P2）：机构级“Agent 总控台”提供 Agent 准入与业务门禁审批、不可变人工裁决记录、总控 Mission 指令下发与只追加计划版本人工确认、本地 Runner 令牌、版本化事件路由规则及任务产出/工具调用/隔离环境详情。`@geo/runner` 支持标准 ACP stdio 客户端（Claude Code / Codex / DeepSeek Harness 等）、`cli-exec` 与内置最小 CLI，在 `0700` 独立目录剥离宿主密钥并可选 `sudo -n -u` / macOS Seatbelt 沙箱执行，仅经 stdio MCP 桥接与回环代理携带单次 Run 令牌 `grun.*` 调用服务端受控工具网关。主控 Agent 仅可规划、委派、读取与申请门禁（无写工具、无批准权），执行 Agent 按能力提交结构化草案或申请门禁，工具按 `(run_id, tool_call_id)` 幂等并受墙钟/工具次数/字节/自报成本熔断约束；自报模型与自报用量保持未验证披露（未上报为 `null`，不估算）。浏览器采样及入指标、Obsidian 知识库 Vault、评论回复闭环与发布后自动复测不在 P2 范围，见 `docs/multi-agent-platform-design.md`。
 
 官网支持 20 菜单的模拟 Demo，具备内存新增、编辑、删除、筛选、状态与 JSON 导出。监测/Agent/审计/质检仅模拟状态，不代表真实执行；正式体验账号仍私下申请。平台 logo、HRouter 明确外链与 GitHub 入口齐备。Docker 一键自构建包含完整服务，首次生成随机密钥，不使用预设密码。
 

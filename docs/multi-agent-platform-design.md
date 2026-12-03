@@ -1,7 +1,7 @@
 # 多 Agent 协作平台设计提案
 
-> 状态：**P1（底座与最小闭环 P1a–P1e）已在分支 `feat/multi-agent-platform` 实现；P2–P6 仍为设计提案**。已实现行为以代码、`0032-0033` 迁移与 `docs/architecture.md` 为准。
-> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1 全部切片）
+> 状态：**P1（底座与最小闭环 P1a–P1e）与 P2（ACP 客户端 + T2 隔离 + 受控 MCP 工具网关 P2a–P2e）已在分支 `feat/multi-agent-platform` 实现；P3–P6 仍为设计提案**。已实现行为以代码、`0032-0034` 迁移与 `docs/architecture.md` 为准。
+> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1；2026-12-04 完成 CLI 实测验证与 P2 全部切片）
 > 调研代码基准：`18fbacc`（`main`）
 
 ## 1. 蓝图
@@ -464,8 +464,10 @@ flowchart LR
 | --- | --- |
 | `agents`、`agent_versions` | Agent 注册：启动方式、自报能力、自报模型、信任层级、批准状态 |
 | `org_agent_settings` | 机构/项目的主控 Agent 指定与匹配规则 |
-| `missions`、`mission_versions` | 命令与计划版本 |
-| `agent_tasks`、`agent_task_runs` | 任务与执行尝试，含租约、工具调用、自报用量 |
+| `missions`、`mission_versions` | 命令与只追加计划版本（人工确认后派发执行任务，已由 `0034` 实现） |
+| `agent_tasks`、`agent_task_runs` | 任务与执行尝试，含租约、单任务熔断预算、隔离上下文、自报用量（`0032`、`0034`） |
+| `agent_task_tool_calls`、`agent_task_artifacts` | 按 `(run_id, tool_call_id)` 幂等的 MCP 工具调用记录与受控结构化产出物（`0034`） |
+| `agent_gates` | Agent 发起的业务发布/外发/合并/提额门禁待办（仅人工可裁决，`0034`） |
 | `event_inbox` | 统一事件，含 `dedupeKey` 与处理结果 |
 | `routing_rules` | 带版本的路由规则（能力 → Agent/skill） |
 | `runners`、`runner_heartbeats` | Runner 注册（绑定机构）、可运行的 Agent、状态 |
@@ -492,6 +494,13 @@ flowchart LR
 - ~~多机构场景~~：不做多租户，按机构划分；Runner 与 vault 镜像以机构为边界，机构内可跨客户复用，客户范围仍由现有授权控制。
 - ~~T2 隔离方式~~：第一期独立 OS 用户 + 受限工作目录 + 网络白名单。
 - ~~主控 Agent 的信任~~：只能委派与读取，写入由执行 Agent 经 MCP 网关完成。
+- ~~目标 CLI 的 ACP / `cli-exec` 与 MCP 挂载可行性（P2 前验证清单）~~：已完成实测，结果如下：
+
+| 目标 CLI | `acp` 适配器（stdio JSON-RPC 2.0） | `cli-exec` 适配器（单次非交互 + MCP 注入） | 接入结论 |
+| --- | --- | --- | --- |
+| Claude Code（实测本机 `2.1.331`） | 通过 `@agentclientprotocol/claude-agent-acp` 支持 `initialize → session/new(mcpServers) → session/prompt` 与 `session/cancel` | 支持 `claude --bare --restricted --mcp-config {{MCP_CONFIG}} --strict-mcp-config --no-session-persistence --permission-prompts none --output-format json -p {{TASK_PROMPT}}` | `acp` 与 `cli-exec` 均支持；宿主工具提权统一拒绝，仅放行 Runner 生成的 `geo_platform` MCP 桥接 |
+| Codex CLI | 通过 `@agentclientprotocol/codex-acp` 支持 stdio ACP 会话与 `session/new.mcpServers` 注入 | 支持 `codex exec` 非交互模式配合隔离 `HOME`/`CODEX_HOME` 下的 MCP 配置 | 优先走 `acp`（无需拼接 TOML）；`cli-exec` 可选 |
+| DeepSeek Harness（`dsh`） | 通过 `dsh-subagent-acp` 原生支持 stdio ACP 会话与 `session/new.mcpServers` 注入 | 无独立 `--mcp-config` 单次非交互 `cli-exec` 开关 | **仅通过 `acp` 适配器接入**，不走 `cli-exec` |
 
 ### 仍待决定
 
@@ -499,7 +508,6 @@ flowchart LR
 2. **评论来源的优先级。** 建议先做 GitHub Issues，再做公众号与 X。（P5 前决定）
 3. **自动回复的范围。** 是否允许为低风险类别开启自动发送，还是始终人工批准。（P5 前决定）
 4. **通知通道。** 总控台之外，是否接入飞书等 IM 作为审批入口，以及卡片里允许出现的信息范围。
-5. **`cli-exec` 的可行性。** 哪些 CLI 支持挂载 MCP 服务器并有可靠的非交互模式，需要在 P2 前对 Claude Code、Codex、DeepSeek Harness 逐个验证；不满足的不接入。
 
 ## 18. 分期
 
@@ -507,9 +515,9 @@ flowchart LR
 
 | 期 | 范围 | 验收 | 明确不做 |
 | --- | --- | --- | --- |
-| P0 | 设计评审；对目标 CLI 的 ACP / MCP 能力做验证清单（§17 第 5 项）。**设计评审已完成（见 §1.1），验证清单随 P2 前完成** | 决定写入本文 | 任何业务代码 |
-| P1 | Agent 注册表、事件中枢、路由规则、任务/Run 模型；沿用现有桌面租约机制做首个 Runner（自研最小 Agent） | 一个事件能经规则路由到一个本地 Agent 并回写；去重、租约恢复、审计测试通过 | ACP、浏览器采样、知识库 vault |
-| P2 | ACP 客户端 + T2 隔离 + 工具网关（MCP） | 一个 ACP Agent 只能经网关访问业务；越权与超限测试通过；主控 Agent 可配置且无批准权 | 浏览器采样入指标 |
+| P0（已完成） | 设计评审；对目标 CLI 的 ACP / MCP 能力做验证清单（见 §1.1 与 §17 实测表） | 决定与验证矩阵写入本文 | 任何业务代码 |
+| P1（已完成） | Agent 注册表、事件中枢、路由规则、任务/Run 模型；沿用现有桌面租约机制做首个 Runner（自研最小 Agent） | 一个事件能经规则路由到一个本地 Agent 并回写；去重、租约恢复、审计测试通过 | ACP、浏览器采样、知识库 vault |
+| P2（已完成） | ACP 客户端 + T2 隔离 + 工具网关（MCP）+ 总控 Mission 计划确认与业务门禁 | ACP 子进程只能经 stdio MCP 桥接与本地回环代理访问受控网关；越权与超限熔断测试通过；主控 Agent 可配置且无批准/写特权 | 浏览器采样入指标 |
 | P3 | 知识库 vault：笔记/修订/链接、三档审批、本地镜像（只读）、全文检索 | Agent 能提出修订；低中风险自动合并，高风险必须人批准；过期与撤回使旧产出标记失效 | 向量检索、写回本地编辑（先只读） |
 | P4 | 浏览器采样证据契约 + 采集能力 | 新口径独立展示，不混入旧基线；失败分类与证据留存测试通过 | 绕过验证码或风控 |
 | P5 | 评论回复闭环（人工批准） + 已回答问题沉淀 | 一条评论能走到“草稿带引用 → 人批准 → 回执 → 沉淀笔记” | 无人批准的自动发送 |
@@ -528,6 +536,20 @@ flowchart LR
 | P1e 文档与 skill 同步（已完成） | `docs/architecture.md`、`docs/operations.md`、`docs/deployment.md`、`docs/capability-matrix.md`、`geo-development` 的 `project-map.md`/`domain-contracts.md`、`geo-operations` runbook、`geo-deployment` skill | `corepack pnpm check-drift -- --major --base 3649a3d` 通过，并人工核对文字描述实际 P1 行为 |
 
 P1 **不包含**：ACP 客户端、真实外部 Agent、MCP 工具集（只有占位工具）、知识库 vault、浏览器采样、评论回复。
+
+### 18.2 P2 实施切片
+
+改动前 Git 基准：`43b7e7c`（P1e 提交）。每个切片独立提交并通过测试、类型与 lint 校验。
+
+| 切片 | 内容 | 验收 |
+| --- | --- | --- |
+| P2a 契约与模型层（已完成） | migration `0034_multi_agent_p2_gateway.sql`：`missions`、`mission_versions`、`agent_gates`、`decision_records`、`agent_task_tool_calls`、`agent_task_artifacts`，`agent_tasks` 熔断预算/外联域名列，`agent_task_runs` 工具计数与隔离记录列；`orchestrate` 仅允许 `master_agent_id` 领取；只追加与封档保护触发器 | PGlite 16 项单测：Mission 计划确认派单、门禁人工裁决留痕、非主控无法抢领 `orchestrate`、`(run_id, tool_call_id)` 幂等重放、成本/时长/字节/次数超限熔断 |
+| P2b 受控 MCP 网关与 API（已完成） | `apps/worker/src/agent-platform-mcp.ts`：主控工具集（`plan_mission/delegate_task/read_task_result/read_task_context/read_knowledge/request_gate`，禁写、禁自委派 `orchestrate`、禁代批）与执行工具集（`read_task_context/read_knowledge/submit_task_artifact/request_gate`，禁越权跨客户与不匹配产出类型）严格分离；Mission/Gate/Decision HTTP 接口与授权策略 | Worker 集成测试：主控调写工具 403+审计、执行器调主控工具 403、跨客户 `read_knowledge` 404、`toolCallId` 幂等不重复建单、工具次数超限自动熔断 |
+| P2c ACP 客户端与 T2 隔离（已完成） | `apps/runner/src/{acp-client,mcp-stdio-bridge,isolation}.ts`：标准 ACP JSON-RPC 2.0 stdio 会话、拦截并拒绝 `session/request_permission` 宿主提权、超时发 `session/cancel` 后强杀、标准 MCP stdio 桥接转发至本机回环 HTTP 代理、`0700` 独立目录 + 剥离宿主密钥 + 可选 `sudo -n -u` 与 macOS `sandbox-exec` Seatbelt 沙箱 | Runner 端到端测试：真实 ACP 子进程经 `mcp-stdio-bridge` 读取并提交草案，宿主环境变量剥离、越界文件写入与宿主权限申请均被拦截 |
+| P2d 总控台界面升级（已完成） | `AgentPlatform.tsx` + `AgentPlatformMissions.tsx`：门禁待办并列展示 Agent 准入与业务门禁审批及不可变 `decision_records`，新增“总控 Mission”标签页（下发指令、查看只追加计划版本、人工确认派单），任务抽屉展示登记产出物、幂等工具记录与 T2 隔离边界 | Web 组件测试（28 项）：无原始枚举泄漏、无模拟数据、审批与确认动作按 `agent_platform.gates.decide` / `agent_platform.missions.manage` 严格门控 |
+| P2e 文档与防飘逸同步（已完成） | 更新本文 CLI 实测矩阵与 P2 状态，同步 `docs/{architecture,operations,deployment,capability-matrix}.md` 与三套项目 skills | `corepack pnpm check-drift -- --major --base 43b7e7c` 与全量构建/测试/源码导出校验通过 |
+
+P2 **不包含**：浏览器采样及入正式指标、Obsidian 知识库 Vault（P3）、评论抓取与外发回执（P5）、发布后自动复测（P6）。
 
 ## 19. 实现时的影响面（防飘逸）
 

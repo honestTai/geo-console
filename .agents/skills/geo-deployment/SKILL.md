@@ -5,7 +5,7 @@ description: Install, deploy, upgrade, or roll back GEO Console locally or on Li
 
 # GEO Console Deployment
 
-多 Agent 平台底座（P1）新增增量迁移 `0032_multi_agent_core.sql` 与 `0033_multi_agent_authorization.sql`，仅在新建 PGlite 或明确授权目标库执行；服务端 Compose 拓扑与暴露端口不变，`@geo/runner`（`apps/runner`）在用户本机通过 `GEO_API_URL` 与 `GEO_RUNNER_TOKEN` 出站长轮询 `/api/runner/v1/*`。升级前备份包含新增表，新权限需显式授予机构与角色。
+多 Agent 协作平台（P1–P2）新增增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql` 与 `0034_multi_agent_p2_gateway.sql`，仅在新建 PGlite 或明确授权目标库执行；服务端 Compose 拓扑、镜像依赖与暴露端口不变（`@geo/worker` 不依赖 `@geo/runner`），`@geo/runner`（`apps/runner`）在用户本机以 Node 24 通过 `GEO_API_URL` 与 `GEO_RUNNER_TOKEN` 出站长轮询 `/api/runner/v1/*`（T2 隔离可选配置独立低权限系统用户 `GEO_T2_OS_USER` 或 macOS `GEO_T2_SANDBOX_EXEC=true`）。升级前备份包含 `0032` 与 `0034` 全部新表，新权限（含 `missions.manage` 与 `gates.decide`）需显式授予机构与角色。
 
 完整源码发行使用 AGPL-3.0-only。发布前生成与当前工作树一致的 `landing/source/zzgeo-source.zip` 和 SHA-256，随同官网/帮助一起发布；登录与账号区提供源码下载，公开官网/帮助只用邮件申请体验账号。20 张 current 截图和 21 章手册替代旧模拟演示与截图。操作见 `docs/public-distribution.md` 和 release workflow，不公开本 skill 中的主机信息。
 

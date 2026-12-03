@@ -1,11 +1,11 @@
 # GEO Console Domain Contracts
 
-## 多 Agent 平台契约（P1）
+## 多 Agent 平台契约（P1–P2）
 
-- 隔离边界：`0032_multi_agent_core.sql` 与 `0033_multi_agent_authorization.sql` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；`event_inbox`、`agent_tasks`、`agent_task_runs` 带可空 `project_id`，有值时同时受客户项目范围（`packages/authorization` 对非空 `resource.projectId` 强制校验 `principal.projects`）及 `geo_guard_project_row` 封档/逻辑删除只读保护约束。未结束的客户 `agent_tasks` 同样阻止客户封档/删除（409）。
-- 模型与门禁：平台不选模型，`agents.declared_model` 与 `agent_task_runs.reported_usage` 仅为 Agent 自报记录，未上报保持 `null`（不估算）。新注册 Agent 默认为 `pending`，必须经人工 `approveAgent` 后才可绑定 Runner 或被设为 `org_agent_settings.master_agent_id`；主控必须声明 `orchestrate` 且无权代批门禁，停用主控自动清空 `master_agent_id`。`agent_versions` 与 `routing_rules` 受触发器保护，禁止 UPDATE/DELETE。
-- 事件路由与任务租约：`event_inbox` 按 `(organization_id, source, dedupe_key)` 唯一去重；`routing_rules` 对同一 `rule_key` 取最高版本号，最新为 `enabled=false` 时停止匹配；命中带 `group_key` 的规则时，同一对象尚未被领取的 `pending` 任务合并 `event_ids` 而不重复建单。`claimAgentTask` 在机构事务锁内校验 Runner 并发上限、分组 `group_parallel` 与已批准 Agent 能力，过期租约重领时将旧 `running` Run 标为 `expired`；耗尽重试且租约过期的任务由 `sweepExpiredAgentTasks`（接入 `sweepTerminalLeases` 与 API 分钟定时）收敛为 `failed`。
-- Runner 与受控 MCP 网关：`runners` 只存设备令牌 SHA-256，撤销或机构封禁后立即拒绝认证与领取。领取任务签发绑定 `(runId, taskId, runnerId, exp)` 的短期 HMAC 令牌 `grun.*`；`/api/runner/v1/mcp/call` 只接受活跃租约内的 `grun.*`（拒绝 Runner 长期令牌与已结束 Run），核对启用状态的 `agent_platform.tool.read_task_context` 策略，P1 只允许只读 `read_task_context`，未登记工具一律 403 并写 `audit_logs`。`@geo/runner` 在隔离临时目录剥离宿主密钥启动 CLI 进程，只暴露本机 `127.0.0.1` 回环 MCP 代理。
+- 隔离边界：`0032-0034` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；`event_inbox`、`missions`、`agent_gates`、`decision_records`、`agent_tasks`、`agent_task_runs`、`agent_task_artifacts` 带可空 `project_id`，有值时同时受客户项目范围（`packages/authorization` 校验 `principal.projects`）及 `geo_guard_project_row` 封档/逻辑删除只读保护约束。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
+- 模型、主控与人工门禁：平台不选模型，`agents.declared_model` 与 `agent_task_runs.reported_usage` 仅为自报记录，未上报保持 `null`（不估算）。新增 Agent 默认为 `pending`，须人工 `approveAgent` 后才可绑定 Runner 或设为 `master_agent_id`；`orchestrate` 任务仅允许当前 `master_agent_id` 领取。Mission 拆解计划（`mission_versions`）与业务门禁（`agent_gates`）只能由人工确认或裁决并写入只追加 `decision_records`；`agent_versions`、`routing_rules`、`mission_versions`、`decision_records`、`agent_task_tool_calls` 均由触发器禁止 UPDATE/DELETE。
+- 事件路由、租约与熔断预算：`event_inbox` 按 `(organization_id, source, dedupe_key)` 去重；`routing_rules` 取最高版本且带 `group_key` 时合并同对象 `pending` 任务。任务带 `budget(maxWallClockSeconds, maxToolCalls, maxOutputBytes, maxCostMicros)`，超限时以 `*_budget_exceeded` 立即终结 Run 与任务；耗尽重试且租约过期任务由 `sweepExpiredAgentTasks` 收敛为 `failed`。
+- Runner、T2 隔离与受控 MCP 网关：`runners` 只存令牌 SHA-256；领取任务签发短期 HMAC `grun.*`。`/api/runner/v1/mcp/call` 按 `(run_id, tool_call_id)` 幂等重放，严格区分主控工具（`plan_mission/delegate_task/read_task_result/read_task_context/read_knowledge/request_gate`，禁写、禁委派 `orchestrate`）与执行工具（`read_task_context/read_knowledge/submit_task_artifact/request_gate`，校验能力与产出类型及客户范围），未登记工具一律 403 并记 `audit_logs`。`@geo/runner` 支持 `acp`（stdio JSON-RPC 2.0，拒绝 `session/request_permission` 宿主提权）、`cli-exec` 与 `builtin`，在 `0700` 独立目录剥离宿主密钥并通过 `mcp-stdio-bridge.ts` 接入回环代理（T2 可选 `sudo -n -u` 与 macOS `sandbox-exec`）。
 
 ## 内容运营契约
 

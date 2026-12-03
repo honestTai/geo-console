@@ -1,8 +1,8 @@
 # 运行与故障处理
 
-## 多 Agent 平台队列与本地 Runner（P1）
+## 多 Agent 平台队列、受控网关与本地 Runner（P1–P2）
 
-`0032-0033` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）与本地 Runner（`@geo/runner`）。新增 Agent 默认处于 `pending`，必须由拥有 `agent_platform.agents.approve` 的人工账号在“Agent 总控台 → 门禁待办”批准后才能被 Runner 绑定或设为机构主控（主控还需声明 `orchestrate` 且不具备任何门禁代批权）。Runner 使用设备令牌（环境变量 `GEO_RUNNER_TOKEN`，数据库只存 SHA-256）向 `/api/runner/v1/tasks/claim` 长轮询接单，无需开放公网端口；掉线后租约过期任务自动回到可领取状态，旧 Run 标为 `expired`，重试耗尽且租约过期的任务由 API 定时任务与 `sweepTerminalLeases` 统一收敛为 `failed`。本地子进程通过本机回环 MCP 代理携带本次 Run 的短期令牌 `grun.*` 调用 `/api/runner/v1/mcp/call`，Run 结束或租约失效后令牌立即作废，未登记工具返回 403 并记 `audit_logs`。客户封档/删除返回 409 时，除原有队列外还需检查该客户下是否存在 `pending/leased` 的 `agent_tasks`。新表纳入完整数据库备份；新页面与动作权限不自动补授既有机构与角色。
+`0032-0034` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）、总控规划（`missions/mission_versions`）、业务门禁（`agent_gates/decision_records`）与本地 Runner（`@geo/runner`）。新增 Agent 默认处于 `pending`，须由具备 `agent_platform.agents.approve` 的人工账号批准后才能绑定 Runner 或设为机构主控（主控须声明 `orchestrate`，仅能领取规划任务，不具备门禁或准入代批权）；主控通过 `plan_mission` 提交的计划处于 `awaiting_confirmation`，须由具备 `agent_platform.missions.manage` 的人工账号确认后才会派发执行任务；文稿发布、评论外发、知识合并与提额门禁须由具备 `agent_platform.gates.decide` 的人工账号裁决并写入不可变 `decision_records`。Runner 用设备令牌 `GEO_RUNNER_TOKEN` 出站长轮询 `/api/runner/v1/tasks/claim`；子进程（`acp`、`cli-exec` 或 `builtin`）在 `0700` 隔离目录剥离宿主密钥运行（T2 可配置 `GEO_T2_OS_USER` 无交互 `sudo -n -u` 或 macOS `GEO_T2_SANDBOX_EXEC=true` Seatbelt 沙箱），仅经 `mcp-stdio-bridge.ts` 与本机回环代理携带单次 Run 短期令牌 `grun.*` 访问 `/api/runner/v1/mcp/call`。工具网关按 `(run_id, tool_call_id)` 幂等去重，并对墙钟时长、工具调用次数、输出字节与自报成本执行熔断（`*_budget_exceeded` 立即标记 Run 与任务失败）；掉线租约由清扫机制自动回队或收敛，未结束客户 `agent_tasks` 阻止客户封档/删除（409）。新表纳入完整数据库备份，新增权限不自动补授既有机构与角色。
 
 Docker quickstart 的数据位于独立 `zzgeo-quickstart` 卷与 `.quickstart/` 密钥目录；stop/restart 不删除卷。不要混用维护者生产环境的 Compose 项目或密钥，丢失密钥从备份恢复，不重新生成。启动、停止和日志命令见 `docs/docker-quickstart.md`。官网 Demo 只有浏览器内存，不进入任何业务队列。
 
