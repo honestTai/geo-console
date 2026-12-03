@@ -6,15 +6,21 @@ import {
 	callRunnerMcpTool,
 	claimRunnerTaskWithLongPoll,
 	completeRunnerTask,
+	confirmPlatformMission,
+	createPlatformMission,
 	createPlatformRunner,
+	decidePlatformGate,
 	disablePlatformAgent,
 	getAgentPlatformOverview,
 	getPlatformAgent,
+	getPlatformMission,
 	getPlatformTask,
 	heartbeatRunnerTask,
 	ingestPlatformEvent,
 	listPlatformAgents,
+	listPlatformDecisions,
 	listPlatformEvents,
+	listPlatformGates,
 	listPlatformRoutingRules,
 	listPlatformTasks,
 	registerPlatformAgent,
@@ -51,6 +57,8 @@ async function setupTenants() {
 			"agent_platform.runners.manage",
 			"agent_platform.rules.manage",
 			"agent_platform.events.ingest",
+			"agent_platform.missions.manage",
+			"agent_platform.gates.decide",
 			"page.customers",
 			"project.archive",
 		],
@@ -99,6 +107,8 @@ async function setupTenants() {
 			"agent_platform.runners.manage",
 			"agent_platform.rules.manage",
 			"agent_platform.events.ingest",
+			"agent_platform.missions.manage",
+			"agent_platform.gates.decide",
 			"page.customers",
 			"project.archive",
 		],
@@ -577,6 +587,223 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 			expect(await sweepTerminalLeases(db)).toBe(1);
 			const swept = await getPlatformTask(db, { id: adminA.id, organizationId: orgA.id }, task2Id);
 			expect(swept.task.status).toBe("failed");
+		} finally {
+			await db.close();
+		}
+	}, 20000);
+
+	it("P2 主控与执行 Agent 工具集严格隔离：主控不能调用写工具或自批门禁，执行 Agent 不能委派或越权，超限即熔断", async () => {
+		const { db, orgA, projectA1, adminA } = await setupTenants();
+		try {
+			const actor = { kind: "user", userId: adminA.id } as const;
+
+			const master = await registerPlatformAgent(
+				db,
+				orgA.id,
+				{
+					name: "ACP 主控 Agent",
+					adapter: "acp",
+					command: ["node", "acp-master.mjs"],
+					capabilities: ["orchestrate"],
+					trustTier: "T2",
+				},
+				actor,
+			);
+			const writer = await registerPlatformAgent(
+				db,
+				orgA.id,
+				{
+					name: "ACP 写作 Agent",
+					adapter: "acp",
+					command: ["node", "acp-writer.mjs"],
+					capabilities: ["write.article"],
+					trustTier: "T2",
+				},
+				actor,
+			);
+			await approvePlatformAgent(db, orgA.id, String(master.id), actor);
+			await approvePlatformAgent(db, orgA.id, String(writer.id), actor);
+			await updatePlatformMasterAgent(db, orgA.id, { agentId: String(master.id) }, actor);
+
+			const runner = await createPlatformRunner(
+				db,
+				orgA.id,
+				{ name: "本地多能力节点", agentIds: [String(master.id), String(writer.id)], maxConcurrency: 4 },
+				actor,
+			);
+
+			// 1. Human creates a Mission -> automatically enqueues an `orchestrate` planning task for Master Agent!
+			const missionOut = await createPlatformMission(
+				db,
+				orgA.id,
+				{
+					projectId: projectA1.id,
+					title: "输出技术常见问题解析",
+					commandText: "围绕客户产品技术规格撰写草稿并在发外前申请门禁",
+				},
+				actor,
+			);
+			expect(missionOut.planningTaskId).not.toBeNull();
+
+			// 2. Runner claims Master planning task -> receives ONLY Master tool schemas (no `submit_task_artifact`!).
+			const masterClaim = await claimRunnerTaskWithLongPoll(db, `Bearer ${runner.token}`, {
+				waitMs: 0,
+				leaseSeconds: 60,
+			});
+			expect(masterClaim.task?.isMasterRun).toBe(true);
+			expect(masterClaim.task?.mcpTools).toEqual([
+				"read_task_context",
+				"read_knowledge",
+				"request_gate",
+				"plan_mission",
+				"delegate_task",
+				"read_task_result",
+			]);
+			const masterToken = masterClaim.task!.runToken;
+
+			// Master Agent CANNOT call execution write tools (`submit_task_artifact`) or invent `approve_gate`!
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${masterToken}`, {
+					toolCallId: "m-forbidden-write",
+					tool: "submit_task_artifact",
+					arguments: { kind: "article_draft", title: "越权写稿", content: { body: "x" } },
+				}),
+			).rejects.toMatchObject({ status: 403 });
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${masterToken}`, {
+					toolCallId: "m-forbidden-approve",
+					tool: "approve_gate",
+					arguments: { gateId: "any" },
+				}),
+			).rejects.toMatchObject({ status: 403 });
+
+			// Master Agent submits Mission plan with tight budget (maxToolCalls: 3) -> awaits human confirmation!
+			const planned = await callRunnerMcpTool(db, `Bearer ${masterToken}`, {
+				toolCallId: "m-plan-1",
+				tool: "plan_mission",
+				arguments: {
+					missionId: missionOut.missionId,
+					steps: [
+						{
+							stepKey: "draft-1",
+							title: "撰写 FAQ 草稿",
+							capability: "write.article",
+							skill: "faq-article",
+							allowedDomains: ["api.anthropic.com"],
+						},
+					],
+					budget: { maxWallClockSeconds: 60, maxToolCalls: 3, maxOutputBytes: 2048, maxCostMicros: 5000 },
+				},
+			});
+			expect(planned.result).toMatchObject({ status: "awaiting_confirmation", version: 1 });
+
+			// Idempotent replay of `m-plan-1` does NOT create version 2!
+			const plannedReplay = await callRunnerMcpTool(db, `Bearer ${masterToken}`, {
+				toolCallId: "m-plan-1",
+				tool: "plan_mission",
+				arguments: {
+					missionId: missionOut.missionId,
+					steps: [
+						{
+							stepKey: "draft-1",
+							title: "撰写 FAQ 草稿",
+							capability: "write.article",
+							skill: "faq-article",
+							allowedDomains: ["api.anthropic.com"],
+						},
+					],
+					budget: { maxWallClockSeconds: 60, maxToolCalls: 3, maxOutputBytes: 2048, maxCostMicros: 5000 },
+				},
+			});
+			expect(plannedReplay.replayed).toBe(true);
+			expect(
+				(await getPlatformMission(db, { id: adminA.id, organizationId: orgA.id }, missionOut.missionId)).versions,
+			).toHaveLength(1);
+
+			await completeRunnerTask(db, `Bearer ${runner.token}`, masterClaim.task!.taskId, {
+				output: { plannedVersion: 1 },
+				reportedUsage: null,
+			});
+
+			// 3. Human confirms Mission v1 -> spawns execution task for `write.article`!
+			const confirmed = await confirmPlatformMission(
+				db,
+				orgA.id,
+				missionOut.missionId,
+				{ version: 1, note: "批准按预算执行" },
+				actor,
+			);
+			expect(confirmed.taskIds).toHaveLength(1);
+
+			// 4. Runner claims Execution task -> receives ONLY Execution tool schemas (no `plan_mission`/`delegate_task`!).
+			const workerClaim = await claimRunnerTaskWithLongPoll(db, `Bearer ${runner.token}`, {
+				waitMs: 0,
+				leaseSeconds: 60,
+			});
+			expect(workerClaim.task?.isMasterRun).toBe(false);
+			expect(workerClaim.task?.allowedDomains).toEqual(["api.anthropic.com"]);
+			expect(workerClaim.task?.mcpTools).toEqual([
+				"read_task_context",
+				"read_knowledge",
+				"request_gate",
+				"submit_task_artifact",
+			]);
+			const workerToken = workerClaim.task!.runToken;
+
+			// Execution Agent CANNOT call Master tools (`delegate_task`) or wrong-capability artifact kinds (`kb_proposal`)!
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${workerToken}`, {
+					toolCallId: "w-1",
+					tool: "delegate_task",
+					arguments: { capability: "kb.maintain" },
+				}),
+			).rejects.toMatchObject({ status: 403 });
+
+			// Call 2 (valid): submit `article_draft` + Call 3 (valid): `request_gate` for external publish!
+			const artifactRes = await callRunnerMcpTool(db, `Bearer ${workerToken}`, {
+				toolCallId: "w-2",
+				tool: "submit_task_artifact",
+				arguments: {
+					kind: "article_draft",
+					title: "技术常见问题解析初稿",
+					content: { markdown: "# FAQ\n基于已批准资料整理。" },
+				},
+			});
+			expect(artifactRes.result).toMatchObject({ kind: "article_draft", publiclySent: false });
+
+			const gateRes = await callRunnerMcpTool(db, `Bearer ${workerToken}`, {
+				toolCallId: "w-3",
+				tool: "request_gate",
+				arguments: {
+					category: "external_publish",
+					title: "申请人工核准发布初稿",
+					summary: "初稿已提交，请人工审阅",
+				},
+			});
+			const gateId = String(gateRes.result.gateId);
+
+			// Call 4 exceeds `maxToolCalls: 3` -> tripped with HTTP 429!
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${workerToken}`, {
+					toolCallId: "w-4",
+					tool: "read_knowledge",
+					arguments: {},
+				}),
+			).rejects.toMatchObject({ status: 429 });
+
+			// Human approves gate -> recorded in `decision_records`!
+			await decidePlatformGate(db, orgA.id, gateId, { decision: "approved", note: "人工已核对，转入发布工单" }, actor);
+			expect((await listPlatformGates(db, { id: adminA.id, organizationId: orgA.id }, page, "pending")).total).toBe(0);
+			const decisions = await listPlatformDecisions(db, { id: adminA.id, organizationId: orgA.id }, page);
+			expect(decisions.total).toBeGreaterThanOrEqual(2);
+
+			// Over-budget self-reported cost at completion fails & converges the task with 429!
+			await expect(
+				completeRunnerTask(db, `Bearer ${runner.token}`, workerClaim.task!.taskId, {
+					output: { draftReady: true },
+					reportedUsage: { costMicros: 99_999 },
+				}),
+			).rejects.toMatchObject({ status: 429 });
 		} finally {
 			await db.close();
 		}

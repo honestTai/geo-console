@@ -6,16 +6,23 @@ import {
 	callRunnerMcpTool,
 	claimRunnerTaskWithLongPoll,
 	completeRunnerTask,
+	confirmPlatformMission,
+	createPlatformMission,
 	createPlatformRunner,
+	decidePlatformGate,
 	disablePlatformAgent,
 	failRunnerTask,
 	getAgentPlatformOverview,
 	getPlatformAgent,
+	getPlatformMission,
 	getPlatformTask,
 	heartbeatRunnerTask,
 	ingestPlatformEvent,
 	listPlatformAgents,
+	listPlatformDecisions,
 	listPlatformEvents,
+	listPlatformGates,
+	listPlatformMissions,
 	listPlatformRoutingRules,
 	listPlatformRunners,
 	listPlatformTasks,
@@ -81,9 +88,9 @@ export async function handleRunnerRoutes(
 	}
 
 	if (path === "/api/runner/v1/mcp/call" && method === "POST") {
-		const body = await readJson(request, 64 * 1024);
+		const body = await readJson(request, 256 * 1024);
 		const result = await callRunnerMcpTool(database, authHeader, body);
-		json(response, 200, { result: result.result });
+		json(response, 200, { result: result.result, replayed: result.replayed });
 		return { handled: true, organizationId: result.organizationId };
 	}
 
@@ -243,6 +250,66 @@ export async function handleAgentPlatformRoutes(
 	const taskRoute = routeMatch(path, /^\/api\/agent-platform\/tasks\/([^/]+)$/);
 	if (taskRoute && method === "GET") {
 		json(response, 200, await getPlatformTask(database, identity, taskRoute[0]));
+		return true;
+	}
+
+	if (path === "/api/agent-platform/missions") {
+		if (method === "GET") {
+			json(
+				response,
+				200,
+				await listPlatformMissions(database, identity, parsePagination(url), url.searchParams.get("projectId")),
+			);
+			return true;
+		}
+		if (method === "POST") {
+			json(
+				response,
+				201,
+				await createPlatformMission(database, identity.organizationId, await readJson(request), actor),
+			);
+			return true;
+		}
+	}
+
+	const missionRoute = routeMatch(path, /^\/api\/agent-platform\/missions\/([^/]+)(?:\/(confirm))?$/);
+	if (missionRoute) {
+		const [missionId, action] = missionRoute;
+		if (method === "GET" && !action) {
+			json(response, 200, await getPlatformMission(database, identity, missionId));
+			return true;
+		}
+		if (method === "POST" && action === "confirm") {
+			json(
+				response,
+				200,
+				await confirmPlatformMission(database, identity.organizationId, missionId, await readJson(request), actor),
+			);
+			return true;
+		}
+	}
+
+	if (path === "/api/agent-platform/gates" && method === "GET") {
+		json(
+			response,
+			200,
+			await listPlatformGates(database, identity, parsePagination(url), url.searchParams.get("status")),
+		);
+		return true;
+	}
+
+	const gateDecide = routeMatch(path, /^\/api\/agent-platform\/gates\/([^/]+)\/decide$/);
+	if (gateDecide && method === "POST") {
+		json(
+			response,
+			200,
+			await decidePlatformGate(database, identity.organizationId, gateDecide[0], await readJson(request), actor),
+		);
+		return true;
+	}
+
+	if (path === "/api/agent-platform/decisions" && method === "GET") {
+		json(response, 200, await listPlatformDecisions(database, identity, parsePagination(url)));
 		return true;
 	}
 
