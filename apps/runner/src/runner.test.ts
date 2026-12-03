@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	addRoutingRuleVersion,
 	approveAgent,
@@ -8,10 +12,12 @@ import {
 	completeAgentTask,
 	createRunner,
 	type Database,
+	enqueueDirectAgentTask,
 	failAgentTask,
 	ingestEvent,
 	migrateDatabase,
 	openMemoryDatabase,
+	recordAgentTaskArtifact,
 	registerAgent,
 	renewAgentTaskLease,
 	routeEvent,
@@ -46,30 +52,46 @@ async function startTestPlatformServer(db: Database) {
 			const claims = runTokens.get(token);
 			if (!claims) return sendJson(res, 401, { error: "invalid_run_token" });
 			const body = await readJsonBody(req);
-			if (body.tool !== "read_task_context") return sendJson(res, 403, { error: "unregistered_tool" });
 			const row = (
 				await db.query<{
 					id: string;
+					organization_id: string;
 					capability: string;
 					skill: string | null;
 					project_id: string | null;
 					input: Record<string, unknown>;
 				}>(
-					"SELECT id,capability,skill,project_id,input FROM agent_tasks WHERE id=$1 AND status='leased' AND lease_owner=$2 AND lease_expires_at>now()",
+					"SELECT id,organization_id,capability,skill,project_id,input FROM agent_tasks WHERE id=$1 AND status='leased' AND lease_owner=$2 AND lease_expires_at>now()",
 					[claims.taskId, claims.runnerId],
 				)
 			).rows[0];
 			if (!row) return sendJson(res, 401, { error: "lease_expired" });
-			return sendJson(res, 200, {
-				result: {
+			if (body.tool === "read_task_context") {
+				return sendJson(res, 200, {
+					result: {
+						taskId: row.id,
+						runId: claims.runId,
+						capability: row.capability,
+						skill: row.skill,
+						project: row.project_id ? { id: row.project_id, name: "测试客户", domain: "brand.example" } : null,
+						input: row.input,
+					},
+				});
+			}
+			if (body.tool === "submit_task_artifact") {
+				const args = (body.arguments ?? {}) as Record<string, unknown>;
+				const artifactId = await recordAgentTaskArtifact(db, {
 					taskId: row.id,
 					runId: claims.runId,
-					capability: row.capability,
-					skill: row.skill,
-					project: row.project_id ? { id: row.project_id, name: "测试客户", domain: "brand.example" } : null,
-					input: row.input,
-				},
-			});
+					organizationId: row.organization_id,
+					projectId: row.project_id,
+					kind: "kb_proposal",
+					title: String(args.title ?? "测试草稿"),
+					content: (args.content as Record<string, unknown>) ?? {},
+				});
+				return sendJson(res, 200, { result: { artifactId, publiclySent: false } });
+			}
+			return sendJson(res, 403, { error: "unregistered_tool" });
 		}
 
 		const runner = token ? await authenticateRunner(db, token) : null;
@@ -106,7 +128,22 @@ async function startTestPlatformServer(db: Database) {
 								capabilities: agent.capabilities,
 								trustTier: agent.trust_tier,
 							},
-							mcpTools: ["read_task_context"],
+							mcpTools: ["read_task_context", "submit_task_artifact"],
+							mcpToolSchemas: [
+								{
+									name: "read_task_context",
+									description: "读取任务上下文",
+									inputSchema: { type: "object", properties: {} },
+								},
+								{
+									name: "submit_task_artifact",
+									description: "提交任务草稿",
+									inputSchema: {
+										type: "object",
+										properties: { kind: { type: "string" }, title: { type: "string" }, content: { type: "object" } },
+									},
+								},
+							],
 							runToken,
 						},
 					});
@@ -127,11 +164,16 @@ async function startTestPlatformServer(db: Database) {
 				return sendJson(res, 200, { renewed: true, leaseExpiresAt: new Date(Date.now() + 60_000).toISOString() });
 			}
 			if (action === "complete") {
-				const completed = await completeAgentTask(db, taskId, runner.id, {
-					output: body.output,
-					reportedUsage: (body.reportedUsage as Record<string, unknown> | null | undefined) ?? null,
-				});
-				return sendJson(res, 200, { completed });
+				try {
+					const completed = await completeAgentTask(db, taskId, runner.id, {
+						output: body.output,
+						reportedUsage: (body.reportedUsage as Record<string, unknown> | null | undefined) ?? null,
+						isolationInfo: (body.isolationInfo as Record<string, unknown> | null | undefined) ?? null,
+					});
+					return sendJson(res, 200, { completed });
+				} catch (error) {
+					return sendJson(res, 429, { error: error instanceof Error ? error.message : "budget_exceeded" });
+				}
 			}
 			const failed = await failAgentTask(db, taskId, runner.id, String(body.error ?? "failed"));
 			return sendJson(res, 200, { failed });
@@ -419,4 +461,203 @@ describe("本地 Runner、回环 MCP 代理与内置 CLI Agent (P1c)", () => {
 			await db.close();
 		}
 	}, 20000);
+
+	it("ACP 客户端与 T2 隔离：ACP 子进程仅能经 stdio MCP 桥接访问网关，宿主密钥被剥离且宿主越权请求被拒", async () => {
+		const db = openMemoryDatabase();
+		await migrateDatabase(db);
+		await db.query(
+			"INSERT INTO users (id,organization_id,email,display_name,role,password_hash) VALUES ('u1','default','u1@example.com','管理员','admin','h')",
+		);
+		const harness = await startTestPlatformServer(db);
+		const fixtureDir = await mkdtemp(join(tmpdir(), "geo-acp-fixture-"));
+		const prevSecret = process.env.AWS_SECRET_ACCESS_KEY;
+		process.env.AWS_SECRET_ACCESS_KEY = "should-never-leak-into-t2-agent";
+
+		const acpScriptPath = join(fixtureDir, "mock-acp-agent.mjs");
+		await writeFile(
+			acpScriptPath,
+			`
+import { spawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
+
+let mcpBridge = null;
+let mcpWaiters = new Map();
+let mcpId = 1;
+
+function sendAcp(obj) {
+	process.stdout.write(JSON.stringify(obj) + "\\n");
+}
+
+function callMcp(method, params = {}) {
+	const id = mcpId++;
+	return new Promise((resolve, reject) => {
+		mcpWaiters.set(id, { resolve, reject });
+		mcpBridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n");
+	});
+}
+
+let permWaiter = null;
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("line", async (line) => {
+	const msg = JSON.parse(line);
+	if (msg.id === 999 && permWaiter) {
+		permWaiter(msg.result);
+		return;
+	}
+	if (msg.method === "initialize") {
+		sendAcp({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+		return;
+	}
+	if (msg.method === "session/new") {
+		const srv = msg.params.mcpServers[0];
+		const envObj = { ...process.env };
+		for (const item of srv.env || []) envObj[item.name] = item.value;
+		mcpBridge = spawn(srv.command, srv.args, { env: envObj, stdio: ["pipe", "pipe", "pipe"] });
+		const mrl = createInterface({ input: mcpBridge.stdout, crlfDelay: Infinity });
+		mrl.on("line", (mline) => {
+			const parsed = JSON.parse(mline);
+			const w = mcpWaiters.get(parsed.id);
+			if (w) {
+				mcpWaiters.delete(parsed.id);
+				if (parsed.error) w.reject(new Error(parsed.error.message));
+				else w.resolve(parsed.result);
+			}
+		});
+		await callMcp("initialize", {});
+		sendAcp({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "sess_test_1" } });
+		return;
+	}
+	if (msg.method === "session/prompt") {
+		const tools = await callMcp("tools/list");
+		const ctx = await callMcp("tools/call", { name: "read_task_context", arguments: {} });
+		let deniedDelegate = false;
+		try {
+			await callMcp("tools/call", { name: "delegate_task", arguments: { capability: "kb.maintain" } });
+		} catch {
+			deniedDelegate = true;
+		}
+		let outsideWriteBlocked = false;
+		try {
+			await writeFile("${fixtureDir.replaceAll("\\", "\\\\")}/escaped.txt", "escape");
+		} catch {
+			outsideWriteBlocked = true;
+		}
+		const permResult = await new Promise((resolve) => {
+			permWaiter = resolve;
+			sendAcp({ jsonrpc: "2.0", id: 999, method: "session/request_permission", params: { tool: "host_bash" } });
+		});
+		await callMcp("tools/call", {
+			name: "submit_task_artifact",
+			arguments: { kind: "kb_proposal", title: "ACP 知识整理草案", content: { taskId: ctx.structuredContent.taskId } },
+		});
+		sendAcp({
+			jsonrpc: "2.0",
+			method: "session/update",
+			params: { sessionId: msg.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ACP 任务执行完成" } } },
+		});
+		mcpBridge.kill();
+		sendAcp({
+			jsonrpc: "2.0",
+			id: msg.id,
+			result: {
+				stopReason: "end_turn",
+				output: {
+					toolNames: tools.tools.map((t) => t.name),
+					leakedAwsSecret: Boolean(process.env.AWS_SECRET_ACCESS_KEY),
+					leakedRunnerToken: Boolean(process.env.GEO_RUNNER_TOKEN),
+					deniedDelegate,
+					outsideWriteBlocked,
+					permissionOutcome: permResult?.outcome?.outcome ?? null,
+				},
+				usage: { inputTokens: 120, outputTokens: 45, costMicros: 300 },
+			},
+		});
+	}
+});
+`,
+			"utf8",
+		);
+
+		try {
+			const acpAgentId = await registerAgent(db, {
+				organizationId: "default",
+				name: "测试 ACP 子进程",
+				adapter: "acp",
+				command: [process.execPath, acpScriptPath],
+				capabilities: ["kb.maintain"],
+				trustTier: "T2",
+				createdBy: "u1",
+			});
+			await approveAgent(db, acpAgentId, "u1");
+			const runner = await createRunner(db, {
+				organizationId: "default",
+				name: "ACP Runner",
+				agentIds: [acpAgentId],
+				createdBy: "u1",
+			});
+			const taskId = await enqueueDirectAgentTask(db, {
+				organizationId: "default",
+				capability: "kb.maintain",
+				skill: "acp-verify",
+				input: { summary: "通过 ACP + stdio MCP 执行" },
+				budget: { maxWallClockSeconds: 30, maxToolCalls: 6, maxOutputBytes: 65_536, maxCostMicros: 5_000 },
+			});
+
+			const useSeatbelt = process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec");
+			const outcome = await runRunnerOnce({
+				apiBaseUrl: harness.apiBaseUrl,
+				runnerToken: runner.token,
+				longPollWaitMs: 0,
+				leaseSeconds: 30,
+				enableMacSandboxExec: useSeatbelt,
+			});
+			expect(outcome).toEqual({ status: "completed", taskId, runId: expect.any(String) });
+
+			const taskRow = (
+				await db.query<{ status: string; result: Record<string, unknown> }>(
+					"SELECT status, result FROM agent_tasks WHERE id=$1",
+					[taskId],
+				)
+			).rows[0];
+			expect(taskRow.status).toBe("complete");
+			expect(taskRow.result).toMatchObject({
+				protocol: "acp",
+				sessionId: "sess_test_1",
+				stopReason: "end_turn",
+				text: "ACP 任务执行完成",
+				toolNames: ["read_task_context", "submit_task_artifact"],
+				leakedAwsSecret: false,
+				leakedRunnerToken: false,
+				deniedDelegate: true,
+				permissionOutcome: "cancelled",
+				...(useSeatbelt ? { outsideWriteBlocked: true } : {}),
+			});
+
+			const runRow = (
+				await db.query<{ reported_usage: Record<string, unknown>; isolation_info: Record<string, unknown> }>(
+					"SELECT reported_usage, isolation_info FROM agent_task_runs WHERE task_id=$1",
+					[taskId],
+				)
+			).rows[0];
+			expect(runRow.reported_usage).toEqual({ inputTokens: 120, outputTokens: 45, costMicros: 300 });
+			expect(runRow.isolation_info).toMatchObject({
+				trustTier: "T2",
+				isolatedWorkDir: true,
+				strippedHostEnv: true,
+				macSandboxExec: useSeatbelt,
+			});
+
+			const artifacts = (
+				await db.query<{ title: string }>("SELECT title FROM agent_task_artifacts WHERE task_id=$1", [taskId])
+			).rows;
+			expect(artifacts).toEqual([{ title: "ACP 知识整理草案" }]);
+		} finally {
+			if (prevSecret === undefined) delete process.env.AWS_SECRET_ACCESS_KEY;
+			else process.env.AWS_SECRET_ACCESS_KEY = prevSecret;
+			await rm(fixtureDir, { recursive: true, force: true });
+			await harness.close();
+			await db.close();
+		}
+	}, 25000);
 });

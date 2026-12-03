@@ -2,7 +2,9 @@
 import { StructuredLogger } from "@geo/logging";
 import { startRunnerLoop } from "./runner";
 
-export { type LocalMcpProxy, startLocalMcpProxy } from "./mcp-proxy";
+export { type AcpSessionResult, executeAcpAgentSession } from "./acp-client";
+export { mcpStdioBridgePath, type PreparedIsolation, prepareAgentIsolation } from "./isolation";
+export { type LocalMcpProxy, type McpToolSchemaItem, startLocalMcpProxy } from "./mcp-proxy";
 export {
 	type ClaimedRunnerTask,
 	type RunnerOptions,
@@ -23,12 +25,18 @@ if (isMain) {
 		process.exit(1);
 	}
 
+	const passthroughEnvKeys = (process.env.GEO_AGENT_PASSTHROUGH_ENV ?? "")
+		.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean);
+
 	const logger = new StructuredLogger("runner");
 	logger.info("service.started", `GEO 本地 Runner 已启动，连接服务端 ${apiBaseUrl}`);
 
 	const handle = startRunnerLoop({
 		apiBaseUrl,
 		runnerToken,
+		passthroughEnvKeys,
 		onLog(level, event, message, metadata) {
 			logger[level](event, message, { metadata });
 		},

@@ -1855,7 +1855,9 @@ export const agentTasks = pgTable(
 		budget: jsonb("budget")
 			.$type<AgentTaskBudget>()
 			.notNull()
-			.default(sql`'{"maxWallClockSeconds":300,"maxToolCalls":16,"maxOutputBytes":262144,"maxCostMicros":null}'::jsonb`),
+			.default(
+				sql`'{"maxWallClockSeconds":300,"maxToolCalls":16,"maxOutputBytes":262144,"maxCostMicros":null}'::jsonb`,
+			),
 		allowedDomains: jsonb("allowed_domains").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
 		groupKey: text("group_key"),
 		groupParallel: integer("group_parallel").notNull().default(1),

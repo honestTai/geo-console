@@ -933,10 +933,12 @@ export async function decideAgentGate(
 		if (!gate) throw new Error("gate_not_found");
 		if (gate.status !== "pending") throw new Error("gate_already_decided");
 
-		await tx.query(
-			`UPDATE agent_gates SET status=$2, decided_by=$3, decision_note=$4, decided_at=now() WHERE id=$1`,
-			[gate.id, input.decision, input.decidedByUserId, input.note.trim().slice(0, 2000)],
-		);
+		await tx.query(`UPDATE agent_gates SET status=$2, decided_by=$3, decision_note=$4, decided_at=now() WHERE id=$1`, [
+			gate.id,
+			input.decision,
+			input.decidedByUserId,
+			input.note.trim().slice(0, 2000),
+		]);
 		const decisionId = randomUUID();
 		await tx.query(
 			`INSERT INTO decision_records (id,organization_id,project_id,gate_id,category,decision,note,context,decided_by)
