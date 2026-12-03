@@ -22,8 +22,23 @@ import { api, post } from "../api";
 import { usePaginated } from "../hooks/usePagination";
 import type { Paginated, Project } from "../types";
 import { Empty, FilterBar, IdChip, KpiCard, KpiGrid, Pagination, SectionTitle, shortDate } from "../ui/primitives";
+import {
+	artifactKindLabels,
+	BusinessGatesSection,
+	formatIsolationSummary,
+	formatTaskBudgetSummary,
+	type MissionBudgetView,
+	MissionsTab,
+	type PlatformDecisionRow,
+	type PlatformGateRow,
+	type PlatformMissionRow,
+	type TaskArtifactRow,
+	type TaskToolCallRow,
+} from "./AgentPlatformMissions";
 import { Page } from "./Page";
 import "./AgentPlatform.css";
+
+export type { PlatformDecisionRow, PlatformGateRow, PlatformMissionRow };
 
 export type PlatformOverview = {
 	masterAgentId: string | null;
@@ -31,10 +46,12 @@ export type PlatformOverview = {
 	masterUpdatedAt: string | null;
 	counts: {
 		pendingAgents: number;
+		pendingGates?: number;
 		approvedAgents: number;
 		disabledAgents: number;
 		activeRunners: number;
 		activeRules: number;
+		activeMissions?: number;
 		pendingTasks: number;
 		leasedTasks: number;
 		completedTasks: number;
@@ -103,6 +120,7 @@ export type PlatformTaskRow = {
 	status: "pending" | "leased" | "complete" | "failed" | "cancelled";
 	attempts: number;
 	max_attempts: number;
+	budget?: MissionBudgetView;
 	input: Record<string, unknown>;
 	result: Record<string, unknown> | null;
 	last_error: string | null;
@@ -118,9 +136,11 @@ type TaskRunRow = {
 	agent_id: string | null;
 	agent_name: string | null;
 	status: "running" | "complete" | "failed" | "expired";
+	tool_calls_count?: number;
 	output: Record<string, unknown> | null;
 	error: string | null;
 	reported_usage: Record<string, unknown> | null;
+	isolation_info?: Record<string, unknown> | null;
 	started_at: string;
 	finished_at: string | null;
 };
@@ -208,7 +228,15 @@ function StructuredValueView({ value }: { value: unknown }) {
 	);
 }
 
-function GateTodoTab({ canApprove, onDecisionDone }: { canApprove: boolean; onDecisionDone(): Promise<void> }) {
+function GateTodoTab({
+	canApprove,
+	canDecideGate,
+	onDecisionDone,
+}: {
+	canApprove: boolean;
+	canDecideGate: boolean;
+	onDecisionDone(): Promise<void>;
+}) {
 	const { message } = App.useApp();
 	const [busyId, setBusyId] = useState<string | null>(null);
 	const pendingList = usePaginated<PlatformAgentRow>(
@@ -232,112 +260,119 @@ function GateTodoTab({ canApprove, onDecisionDone }: { canApprove: boolean; onDe
 		}
 	};
 
-	if (pendingList.error != null) {
-		return (
-			<Alert
-				type="error"
-				showIcon
-				title={pendingList.error instanceof Error ? pendingList.error.message : "门禁待办读取失败"}
-				action={
-					<Button variant="secondary" size="small" onClick={() => void pendingList.reload()}>
-						重试列表
-					</Button>
-				}
-			/>
-		);
-	}
-
-	if (!pendingList.loading && pendingList.total === 0) {
-		return (
-			<Empty
-				title="当前没有等待人工审批的门禁事项"
-				detail="新注册的 Agent 需要人工批准后才能绑定本地 Runner 或参与任务匹配；主控 Agent 不能代批。"
-			/>
-		);
-	}
-
 	return (
 		<>
-			<Table<PlatformAgentRow>
-				rowKey="id"
-				dataSource={pendingList.items}
-				loading={pendingList.loading}
-				pagination={false}
-				columns={[
-					{
-						title: "待审 Agent",
-						dataIndex: "name",
-						render: (name: string, row) => (
-							<div>
-								<strong>{name}</strong>
-								<div>
-									<IdChip value={row.id} />
-								</div>
-							</div>
-						),
-					},
-					{
-						title: "接入方式",
-						dataIndex: "adapter",
-						width: 150,
-						render: (v: PlatformAgentRow["adapter"]) => adapterLabels[v] ?? v,
-					},
-					{
-						title: "声明能力",
-						dataIndex: "capabilities",
-						render: (caps: string[]) => (
-							<div className="ap-tag-group">
-								{caps.map((cap) => (
-									<Tag key={cap}>{cap}</Tag>
-								))}
-							</div>
-						),
-					},
-					{ title: "Agent 自报模型", dataIndex: "declared_model", width: 180, render: formatDeclaredModel },
-					{
-						title: "信任层级",
-						dataIndex: "trust_tier",
-						width: 130,
-						render: (v: PlatformAgentRow["trust_tier"]) => trustLabels[v] ?? v,
-					},
-					{ title: "提交时间", dataIndex: "created_at", width: 130, render: shortDate },
-					...(canApprove
-						? [
-								{
-									title: "人工门禁决策",
-									key: "actions",
-									width: 190,
-									render: (_: unknown, row: PlatformAgentRow) => (
-										<div className="ap-tag-group">
-											<Popconfirm
-												title="确认批准该 Agent 接入本机构？"
-												onConfirm={() => void handleGate(row.id, "approve")}
-											>
-												<Button size="small" icon={<IconCheck size={14} />} busy={busyId === row.id}>
-													批准接入
-												</Button>
-											</Popconfirm>
-											<Popconfirm title="确认停用并拒绝该 Agent？" onConfirm={() => void handleGate(row.id, "disable")}>
-												<Button variant="danger" size="small" icon={<IconX size={14} />} busy={busyId === row.id}>
-													停用
-												</Button>
-											</Popconfirm>
+			<SectionTitle
+				title="Agent 接入准入门禁"
+				count={pendingList.total}
+				description="新注册的 CLI Agent 必须先由人工批准，才能绑定本地 Runner 或参与能力匹配；主控 Agent 不具备代批特权。"
+			/>
+			{pendingList.error != null ? (
+				<Alert
+					type="error"
+					showIcon
+					title={pendingList.error instanceof Error ? pendingList.error.message : "门禁待办读取失败"}
+					action={
+						<Button variant="secondary" size="small" onClick={() => void pendingList.reload()}>
+							重试列表
+						</Button>
+					}
+				/>
+			) : !pendingList.loading && pendingList.total === 0 ? (
+				<Empty
+					compact
+					title="当前没有等待人工审批的 Agent 准入事项"
+					detail="新注册的 Agent 需要人工批准后才能绑定本地 Runner 或参与任务匹配；主控 Agent 不能代批。"
+				/>
+			) : (
+				<>
+					<Table<PlatformAgentRow>
+						rowKey="id"
+						dataSource={pendingList.items}
+						loading={pendingList.loading}
+						pagination={false}
+						columns={[
+							{
+								title: "待审 Agent",
+								dataIndex: "name",
+								render: (name: string, row) => (
+									<div>
+										<strong>{name}</strong>
+										<div>
+											<IdChip value={row.id} />
 										</div>
-									),
-								},
-							]
-						: []),
-				]}
-			/>
-			<Pagination
-				page={pendingList.page}
-				pageSize={pendingList.pageSize}
-				total={pendingList.total}
-				totalPages={pendingList.totalPages}
-				loading={pendingList.loading}
-				onPage={pendingList.setPage}
-				onPageSize={pendingList.setPageSize}
-			/>
+									</div>
+								),
+							},
+							{
+								title: "接入方式",
+								dataIndex: "adapter",
+								width: 150,
+								render: (v: PlatformAgentRow["adapter"]) => adapterLabels[v] ?? v,
+							},
+							{
+								title: "声明能力",
+								dataIndex: "capabilities",
+								render: (caps: string[]) => (
+									<div className="ap-tag-group">
+										{caps.map((cap) => (
+											<Tag key={cap}>{cap}</Tag>
+										))}
+									</div>
+								),
+							},
+							{ title: "Agent 自报模型", dataIndex: "declared_model", width: 180, render: formatDeclaredModel },
+							{
+								title: "信任层级",
+								dataIndex: "trust_tier",
+								width: 130,
+								render: (v: PlatformAgentRow["trust_tier"]) => trustLabels[v] ?? v,
+							},
+							{ title: "提交时间", dataIndex: "created_at", width: 130, render: shortDate },
+							...(canApprove
+								? [
+										{
+											title: "人工门禁决策",
+											key: "actions",
+											width: 190,
+											render: (_: unknown, row: PlatformAgentRow) => (
+												<div className="ap-tag-group">
+													<Popconfirm
+														title="确认批准该 Agent 接入本机构？"
+														onConfirm={() => void handleGate(row.id, "approve")}
+													>
+														<Button size="small" icon={<IconCheck size={14} />} busy={busyId === row.id}>
+															批准接入
+														</Button>
+													</Popconfirm>
+													<Popconfirm
+														title="确认停用并拒绝该 Agent？"
+														onConfirm={() => void handleGate(row.id, "disable")}
+													>
+														<Button variant="danger" size="small" icon={<IconX size={14} />} busy={busyId === row.id}>
+															停用
+														</Button>
+													</Popconfirm>
+												</div>
+											),
+										},
+									]
+								: []),
+						]}
+					/>
+					<Pagination
+						page={pendingList.page}
+						pageSize={pendingList.pageSize}
+						total={pendingList.total}
+						totalPages={pendingList.totalPages}
+						loading={pendingList.loading}
+						onPage={pendingList.setPage}
+						onPageSize={pendingList.setPageSize}
+					/>
+				</>
+			)}
+
+			<BusinessGatesSection canDecideGate={canDecideGate} onDecisionDone={onDecisionDone} />
 		</>
 	);
 }
@@ -345,9 +380,13 @@ function GateTodoTab({ canApprove, onDecisionDone }: { canApprove: boolean; onDe
 function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(): void }) {
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [detail, setDetail] = useState<{ task: PlatformTaskRow; runs: TaskRunRow[]; events: TaskEventRow[] } | null>(
-		null,
-	);
+	const [detail, setDetail] = useState<{
+		task: PlatformTaskRow;
+		runs: TaskRunRow[];
+		events: TaskEventRow[];
+		artifacts?: TaskArtifactRow[];
+		toolCalls?: TaskToolCallRow[];
+	} | null>(null);
 
 	useEffect(() => {
 		if (!taskId) {
@@ -357,9 +396,13 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 		let cancelled = false;
 		setLoading(true);
 		setError(null);
-		void api<{ task: PlatformTaskRow; runs: TaskRunRow[]; events: TaskEventRow[] }>(
-			`/api/agent-platform/tasks/${encodeURIComponent(taskId)}`,
-		)
+		void api<{
+			task: PlatformTaskRow;
+			runs: TaskRunRow[];
+			events: TaskEventRow[];
+			artifacts?: TaskArtifactRow[];
+			toolCalls?: TaskToolCallRow[];
+		}>(`/api/agent-platform/tasks/${encodeURIComponent(taskId)}`)
 			.then((value) => {
 				if (!cancelled) setDetail(value);
 			})
@@ -375,6 +418,8 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 	}, [taskId]);
 
 	const meta = detail ? taskStatusMeta[detail.task.status] : null;
+	const artifacts = detail?.artifacts ?? [];
+	const toolCalls = detail?.toolCalls ?? [];
 	return (
 		<Drawer open={Boolean(taskId)} onClose={onClose} title="任务与运行记录详情" size="large">
 			<div className="ap-drawer-content">
@@ -394,10 +439,15 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 								{detail.task.skill ? ` · ${detail.task.skill}` : ""}
 							</Descriptions.Item>
 							<Descriptions.Item label="匹配规则">
-								{detail.task.rule_key ? `${detail.task.rule_key} (v${detail.task.rule_version ?? 1})` : "直接创建"}
+								{detail.task.rule_key
+									? `${detail.task.rule_key} (v${detail.task.rule_version ?? 1})`
+									: "Mission / 直接派发"}
 							</Descriptions.Item>
 							<Descriptions.Item label="尝试次数">
 								{detail.task.attempts} / {detail.task.max_attempts}
+							</Descriptions.Item>
+							<Descriptions.Item label="预算熔断" span={2}>
+								{formatTaskBudgetSummary(detail.task.budget)}
 							</Descriptions.Item>
 						</Descriptions>
 
@@ -405,8 +455,29 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 							<Alert type="warning" showIcon title={`最近失败原因：${detail.task.last_error}`} />
 						)}
 
-						<SectionTitle title="输入快照" description="由触发事件生成的不可信待处理输入快照。" />
+						<SectionTitle title="输入快照" description="由触发事件或 Mission 步骤生成的不可信待处理输入快照。" />
 						<StructuredValueView value={detail.task.input} />
+
+						{artifacts.length > 0 && (
+							<>
+								<SectionTitle
+									title="受控网关登记产出物"
+									count={artifacts.length}
+									description="执行 Agent 通过 submit_task_artifact 提交的结构化草案，正式发布仍须经人工门禁放行。"
+								/>
+								{artifacts.map((art) => (
+									<div key={art.id} className="ap-run-card">
+										<div className="ap-run-head">
+											<span>
+												<strong>{art.title}</strong> · <Tag>{artifactKindLabels[art.kind] ?? art.kind}</Tag>
+											</span>
+											<span>{shortDate(art.created_at)}</span>
+										</div>
+										<StructuredValueView value={art.content} />
+									</div>
+								))}
+							</>
+						)}
 
 						{detail.task.result && (
 							<>
@@ -415,9 +486,26 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 							</>
 						)}
 
+						{toolCalls.length > 0 && (
+							<>
+								<SectionTitle
+									title="MCP 工具网关幂等调用记录"
+									count={toolCalls.length}
+									description="按 (run_id, tool_call_id) 去重记录每次受控工具调用。"
+								/>
+								<div className="ap-tag-group">
+									{toolCalls.map((call) => (
+										<Tag key={`${call.run_id}:${call.tool_call_id}`} color={call.status === "ok" ? "success" : "error"}>
+											{call.tool_name} ({call.status === "ok" ? "成功" : "拦截/失败"})
+										</Tag>
+									))}
+								</div>
+							</>
+						)}
+
 						<SectionTitle title="合并来源事件" count={detail.events.length} />
 						{detail.events.length === 0 ? (
-							<Empty compact title="无关联事件记录" detail="该任务没有附加的收件箱事件记录。" />
+							<Empty compact title="无关联事件记录" detail="该任务由 Mission 计划或直接能力调用创建。" />
 						) : (
 							<Timeline
 								items={detail.events.map((ev) => ({
@@ -455,7 +543,9 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 										<div>
 											<IdChip value={run.id} label="Run" /> · 开始 {shortDate(run.started_at)} · 结束{" "}
 											{shortDate(run.finished_at)}
+											{typeof run.tool_calls_count === "number" ? ` · 工具调用 ${run.tool_calls_count} 次` : ""}
 										</div>
+										<div>隔离边界：{formatIsolationSummary(run.isolation_info)}</div>
 										<div>
 											自报用量：
 											{run.reported_usage ? <StructuredValueView value={run.reported_usage} /> : "未上报（不估算）"}
@@ -1518,15 +1608,18 @@ function RoutingRulesTab({ project, onChanged }: { project?: Project | null; onC
 export function AgentPlatform({
 	project,
 	initialOverview = null,
+	initialTab = "gates",
 }: {
 	project?: Project | null;
 	initialOverview?: PlatformOverview | null;
+	initialTab?: "gates" | "missions" | "tasks" | "agents" | "rules";
 }) {
 	const canApprove = usePermission("agent_platform.agents.approve");
+	const canDecideGate = usePermission("agent_platform.gates.decide");
 	const [overview, setOverview] = useState<PlatformOverview | null>(initialOverview);
 	const [loadingOverview, setLoadingOverview] = useState(false);
 	const [overviewError, setOverviewError] = useState<string | null>(null);
-	const [activeTab, setActiveTab] = useState("gates");
+	const [activeTab, setActiveTab] = useState<string>(initialTab);
 
 	const loadOverview = useCallback(async () => {
 		setLoadingOverview(true);
@@ -1546,13 +1639,16 @@ export function AgentPlatform({
 	}, [loadOverview]);
 
 	const counts = overview?.counts;
+	const pendingGatesCount = counts?.pendingGates ?? 0;
+	const totalPendingGateTodos = counts ? counts.pendingAgents + pendingGatesCount : 0;
+	const activeMissionsCount = counts?.activeMissions ?? 0;
 	return (
 		<Page
 			title="Agent 总控台"
 			eyebrow="Agent 总控台"
 			breadcrumb={project?.name}
 			className="agent-platform-page"
-			description="按机构统一管理 CLI Agent 注册与人工门禁、本地 Runner 令牌、事件路由规则及任务租约执行记录。"
+			description="按机构统一管理 CLI Agent 注册与人工门禁、总控 Mission 计划确认、本地 Runner 令牌、受控工具网关及隔离执行记录。"
 			loading={loadingOverview && !overview}
 		>
 			{overviewError && (
@@ -1571,13 +1667,17 @@ export function AgentPlatform({
 			<KpiGrid columns={4}>
 				<KpiCard
 					label={<span>待批门禁</span>}
-					value={counts ? counts.pendingAgents : "-"}
-					hint="新增 Agent 必须由人批准"
+					value={counts ? totalPendingGateTodos : "-"}
+					hint={
+						counts
+							? `Agent 准入 ${counts.pendingAgents} · 业务门禁 ${pendingGatesCount}`
+							: "Agent 准入与业务发布须由人批准"
+					}
 				/>
 				<KpiCard
 					label={<span>已批准 Agent</span>}
 					value={counts ? counts.approvedAgents : "-"}
-					hint={`主控：${overview?.masterAgentName ?? "未指定"}`}
+					hint={`主控：${overview?.masterAgentName ?? "未指定"} · 活跃 Mission ${activeMissionsCount}`}
 				/>
 				<KpiCard
 					label={<span>启用本地 Runner</span>}
@@ -1597,8 +1697,15 @@ export function AgentPlatform({
 				items={[
 					{
 						key: "gates",
-						label: `门禁待办${counts?.pendingAgents ? ` (${counts.pendingAgents})` : ""}`,
-						children: <GateTodoTab canApprove={canApprove} onDecisionDone={loadOverview} />,
+						label: `门禁待办${totalPendingGateTodos > 0 ? ` (${totalPendingGateTodos})` : ""}`,
+						children: (
+							<GateTodoTab canApprove={canApprove} canDecideGate={canDecideGate} onDecisionDone={loadOverview} />
+						),
+					},
+					{
+						key: "missions",
+						label: `总控 Mission${activeMissionsCount > 0 ? ` (${activeMissionsCount})` : ""}`,
+						children: <MissionsTab project={project} onChanged={loadOverview} />,
 					},
 					{
 						key: "tasks",
