@@ -211,6 +211,8 @@ export const applicationPermissions = [
 	{ key: "agent_platform.runners.manage", kind: "action", group: "多 Agent 平台", label: "管理本地 Runner 令牌" },
 	{ key: "agent_platform.rules.manage", kind: "action", group: "多 Agent 平台", label: "维护事件路由规则" },
 	{ key: "agent_platform.events.ingest", kind: "action", group: "多 Agent 平台", label: "投递平台事件" },
+	{ key: "agent_platform.missions.manage", kind: "action", group: "多 Agent 平台", label: "发起与确认总控 Mission" },
+	{ key: "agent_platform.gates.decide", kind: "action", group: "多 Agent 平台", label: "审批业务门禁与决策记录" },
 	{
 		key: "rbac.manage",
 		kind: "action",
@@ -259,6 +261,7 @@ export const legacyRolePermissionPresets = {
 				"agent_platform.agents.approve",
 				"agent_platform.runners.manage",
 				"agent_platform.rules.manage",
+				"agent_platform.gates.decide",
 				"rbac.manage",
 			].includes(permission),
 	),
@@ -293,6 +296,8 @@ export const actionParentPages: Record<string, string> = {
 	"agent_platform.runners.manage": "page.agent_platform",
 	"agent_platform.rules.manage": "page.agent_platform",
 	"agent_platform.events.ingest": "page.agent_platform",
+	"agent_platform.missions.manage": "page.agent_platform",
+	"agent_platform.gates.decide": "page.agent_platform",
 	"rbac.manage": "page.rbac",
 	"organization.manage": "page.organizations",
 };

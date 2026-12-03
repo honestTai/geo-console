@@ -1,9 +1,38 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Database } from "./database";
-import type { AgentAdapter, AgentRoutingMatch, AgentRoutingTarget, AgentTrustTier, DeclaredModel } from "./schema";
+import type {
+	AgentAdapter,
+	AgentGateCategory,
+	AgentRoutingMatch,
+	AgentRoutingTarget,
+	AgentTaskArtifactKind,
+	AgentTaskBudget,
+	AgentTrustTier,
+	DeclaredModel,
+	MissionPlanStep,
+} from "./schema";
 
-// Multi-agent platform core (docs/multi-agent-platform-design.md, slice P1a).
+// Multi-agent platform core (docs/multi-agent-platform-design.md, slices P1a + P2a).
 // The platform never chooses a model: `declaredModel` is self-reported by the agent and stored unverified.
+
+export const DEFAULT_AGENT_TASK_BUDGET: AgentTaskBudget = {
+	maxWallClockSeconds: 300,
+	maxToolCalls: 16,
+	maxOutputBytes: 262_144,
+	maxCostMicros: null,
+};
+
+export function normalizeTaskBudget(partial?: Partial<AgentTaskBudget> | null): AgentTaskBudget {
+	return {
+		maxWallClockSeconds: Math.max(5, Math.min(3600, Math.trunc(partial?.maxWallClockSeconds ?? 300))),
+		maxToolCalls: Math.max(1, Math.min(200, Math.trunc(partial?.maxToolCalls ?? 16))),
+		maxOutputBytes: Math.max(1024, Math.min(4 * 1024 * 1024, Math.trunc(partial?.maxOutputBytes ?? 262_144))),
+		maxCostMicros:
+			partial?.maxCostMicros != null && Number.isFinite(partial.maxCostMicros) && partial.maxCostMicros >= 0
+				? Math.trunc(partial.maxCostMicros)
+				: null,
+	};
+}
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const MASTER_CAPABILITY = "orchestrate";
@@ -374,13 +403,18 @@ export type ClaimedAgentTask = {
 	agentId: string;
 	input: Record<string, unknown>;
 	projectId: string | null;
+	missionId: string | null;
+	parentTaskId: string | null;
+	budget: AgentTaskBudget;
+	allowedDomains: string[];
 	organizationId: string;
 	leaseExpiresAt: string;
 };
 
 /**
  * Leases the oldest runnable task for this runner. Expired leases are reclaimable, so a crashed or
- * offline runner can never strand a task. Claims are serialized per organization.
+ * offline runner can never strand a task. `orchestrate` tasks can only be claimed by the organization's
+ * configured `master_agent_id`. Claims are serialized per organization.
  */
 export async function claimAgentTask(
 	database: Database,
@@ -403,14 +437,24 @@ export async function claimAgentTask(
 			)
 		).rows[0].n;
 		if (busy >= runner.max_concurrency) return null;
-		const agents = (
-			await tx.query<{ id: string; capabilities: string[] }>(
+		const [agentsRes, masterRes] = await Promise.all([
+			tx.query<{ id: string; capabilities: string[] }>(
 				`SELECT id,capabilities FROM agents WHERE organization_id=$1 AND status='approved' AND id=ANY($2::text[]) ORDER BY id`,
 				[runner.organization_id, runner.agent_ids],
-			)
-		).rows;
-		const capabilities = [...new Set(agents.flatMap((agent) => agent.capabilities))];
+			),
+			tx.query<{ master_agent_id: string | null }>(
+				"SELECT master_agent_id FROM org_agent_settings WHERE organization_id=$1",
+				[runner.organization_id],
+			),
+		]);
+		const agents = agentsRes.rows;
+		const masterAgentId = masterRes.rows[0]?.master_agent_id ?? null;
+		const runnerHasMaster = Boolean(masterAgentId && agents.some((agent) => agent.id === masterAgentId));
+		const capabilities = [...new Set(agents.flatMap((agent) => agent.capabilities))].filter(
+			(cap) => cap !== MASTER_CAPABILITY || runnerHasMaster,
+		);
 		if (!capabilities.length) return null;
+		const agentIds = agents.map((agent) => agent.id);
 		const task = (
 			await tx.query<{
 				id: string;
@@ -420,23 +464,36 @@ export async function claimAgentTask(
 				agent_id: string | null;
 				input: Record<string, unknown>;
 				project_id: string | null;
+				mission_id: string | null;
+				parent_task_id: string | null;
+				budget: Partial<AgentTaskBudget> | null;
+				allowed_domains: string[] | null;
 			}>(
-				`SELECT t.id,t.attempts,t.capability,t.skill,t.agent_id,t.input,t.project_id FROM agent_tasks t
+				`SELECT t.id,t.attempts,t.capability,t.skill,t.agent_id,t.input,t.project_id,t.mission_id,t.parent_task_id,t.budget,t.allowed_domains
+				 FROM agent_tasks t
 				 WHERE t.organization_id=$1 AND t.attempts<t.max_attempts AND t.available_at<=now()
 				 AND (t.status='pending' OR (t.status='leased' AND t.lease_expires_at<now()))
-				 AND t.capability=ANY($2::text[]) AND (t.agent_id IS NULL OR t.agent_id=ANY($3::text[]))
+				 AND t.capability=ANY($2::text[])
+				 AND (
+				   CASE WHEN t.capability='orchestrate'
+				   THEN $4::text IS NOT NULL AND (t.agent_id IS NULL OR t.agent_id=$4)
+				   ELSE (t.agent_id IS NULL OR t.agent_id=ANY($3::text[]))
+				   END
+				 )
 				 AND (t.group_key IS NULL OR (SELECT count(*) FROM agent_tasks g
 				   WHERE g.organization_id=t.organization_id AND g.group_key=t.group_key AND g.id<>t.id
 				   AND g.status='leased' AND g.lease_expires_at>now()) < t.group_parallel)
 				 AND EXISTS(SELECT 1 FROM organizations o WHERE o.id=t.organization_id AND o.suspended_at IS NULL)
 				 ORDER BY t.created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
-				[runner.organization_id, capabilities, agents.map((agent) => agent.id)],
+				[runner.organization_id, capabilities, agentIds, runnerHasMaster ? masterAgentId : null],
 			)
 		).rows[0];
 		if (!task) return null;
 		const agent =
-			agents.find((candidate) => candidate.id === task.agent_id) ??
-			agents.find((candidate) => candidate.capabilities.includes(task.capability));
+			task.capability === MASTER_CAPABILITY
+				? agents.find((candidate) => candidate.id === masterAgentId)
+				: (agents.find((candidate) => candidate.id === task.agent_id) ??
+					agents.find((candidate) => candidate.capabilities.includes(task.capability)));
 		if (!agent) return null;
 		const attempt = task.attempts + 1;
 		await tx.query(
@@ -444,12 +501,14 @@ export async function claimAgentTask(
 			 WHERE task_id=$1 AND status='running'`,
 			[task.id],
 		);
+		const budget = normalizeTaskBudget(task.budget);
+		const effectiveLease = Math.min(leaseSeconds, budget.maxWallClockSeconds);
 		const leased = (
 			await tx.query<{ lease_expires_at: string }>(
 				`UPDATE agent_tasks SET status='leased', lease_owner=$2, attempts=$3,
 				 lease_expires_at=now()+($4*interval '1 second'), updated_at=now()
 				 WHERE id=$1 RETURNING lease_expires_at`,
-				[task.id, runnerId, attempt, leaseSeconds],
+				[task.id, runnerId, attempt, effectiveLease],
 			)
 		).rows[0];
 		const runId = randomUUID();
@@ -467,6 +526,10 @@ export async function claimAgentTask(
 			agentId: agent.id,
 			input: task.input,
 			projectId: task.project_id,
+			missionId: task.mission_id,
+			parentTaskId: task.parent_task_id,
+			budget,
+			allowedDomains: task.allowed_domains ?? [],
 			organizationId: runner.organization_id,
 			leaseExpiresAt: leased.lease_expires_at,
 		};
@@ -487,29 +550,58 @@ export async function renewAgentTaskLease(
 	return result.affectedRows === 1;
 }
 
-/** Idempotent: a second completion, or one from a runner that lost the lease, returns false and writes nothing. */
+/**
+ * Idempotent: a second completion, or one from a runner that lost the lease, returns false and writes nothing.
+ * Enforces output byte caps and self-reported cost caps (when `reportedUsage.costMicros` is supplied;
+ * unreported usage remains `null` and is never estimated).
+ */
 export async function completeAgentTask(
 	database: Database,
 	taskId: string,
 	runnerId: string,
-	outcome: { output: unknown; reportedUsage?: Record<string, unknown> | null },
+	outcome: {
+		output: unknown;
+		reportedUsage?: Record<string, unknown> | null;
+		isolationInfo?: Record<string, unknown> | null;
+	},
 ): Promise<boolean> {
 	return database.transaction(async (tx) => {
+		const row = (
+			await tx.query<{ budget: Partial<AgentTaskBudget> | null }>(
+				"SELECT budget FROM agent_tasks WHERE id=$1 AND lease_owner=$2 AND status='leased' AND lease_expires_at>now() FOR UPDATE",
+				[taskId, runnerId],
+			)
+		).rows[0];
+		if (!row) return false;
+		const budget = normalizeTaskBudget(row.budget);
+		const serializedOutput = JSON.stringify(outcome.output ?? null);
+		if (Buffer.byteLength(serializedOutput, "utf8") > budget.maxOutputBytes) {
+			throw new Error("output_budget_exceeded");
+		}
+		const reportedCost =
+			outcome.reportedUsage && typeof outcome.reportedUsage.costMicros === "number"
+				? outcome.reportedUsage.costMicros
+				: null;
+		if (budget.maxCostMicros !== null && reportedCost !== null && reportedCost > budget.maxCostMicros) {
+			throw new Error("cost_budget_exceeded");
+		}
 		const updated = await tx.query(
 			`UPDATE agent_tasks SET status='complete', result=$3::jsonb, lease_owner=NULL, lease_expires_at=NULL,
 			 completed_at=now(), updated_at=now()
-			 WHERE id=$1 AND lease_owner=$2 AND status='leased' AND lease_expires_at>now()`,
-			[taskId, runnerId, JSON.stringify(outcome.output ?? null)],
+			 WHERE id=$1 AND lease_owner=$2 AND status='leased'`,
+			[taskId, runnerId, serializedOutput],
 		);
 		if (updated.affectedRows !== 1) return false;
 		await tx.query(
-			`UPDATE agent_task_runs SET status='complete', output=$3::jsonb, reported_usage=$4::jsonb, finished_at=now()
+			`UPDATE agent_task_runs SET status='complete', output=$3::jsonb, reported_usage=$4::jsonb,
+			 isolation_info=COALESCE($5::jsonb, isolation_info), finished_at=now()
 			 WHERE task_id=$1 AND runner_id=$2 AND status='running'`,
 			[
 				taskId,
 				runnerId,
-				JSON.stringify(outcome.output ?? null),
+				serializedOutput,
 				outcome.reportedUsage ? JSON.stringify(outcome.reportedUsage) : null,
+				outcome.isolationInfo ? JSON.stringify(outcome.isolationInfo) : null,
 			],
 		);
 		return true;
@@ -558,5 +650,466 @@ export async function sweepExpiredAgentTasks(database: Database): Promise<number
 				[failed.rows.map((row) => row.id)],
 			);
 		return failed.rows.length;
+	});
+}
+
+export type DirectAgentTaskInput = {
+	organizationId: string;
+	projectId?: string | null;
+	missionId?: string | null;
+	parentTaskId?: string | null;
+	capability: string;
+	skill?: string | null;
+	agentId?: string | null;
+	input?: Record<string, unknown>;
+	budget?: Partial<AgentTaskBudget> | null;
+	allowedDomains?: string[];
+};
+
+export async function enqueueDirectAgentTask(database: Database, input: DirectAgentTaskInput): Promise<string> {
+	const capability = input.capability.trim();
+	if (!capability) throw new Error("task_capability_required");
+	const taskId = randomUUID();
+	const budget = normalizeTaskBudget(input.budget);
+	const domains = [...new Set((input.allowedDomains ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean))];
+	await database.query(
+		`INSERT INTO agent_tasks (id,organization_id,project_id,mission_id,parent_task_id,capability,skill,agent_id,input,budget,allowed_domains)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb)`,
+		[
+			taskId,
+			input.organizationId,
+			input.projectId ?? null,
+			input.missionId ?? null,
+			input.parentTaskId ?? null,
+			capability,
+			input.skill ?? null,
+			input.agentId ?? null,
+			JSON.stringify(input.input ?? {}),
+			JSON.stringify(budget),
+			JSON.stringify(domains),
+		],
+	);
+	return taskId;
+}
+
+export async function createMission(
+	database: Database,
+	input: {
+		organizationId: string;
+		projectId?: string | null;
+		title: string;
+		commandText: string;
+		createdBy?: string | null;
+		enqueuePlanningTask?: boolean;
+	},
+): Promise<{ missionId: string; planningTaskId: string | null }> {
+	if (!input.title.trim() || !input.commandText.trim()) throw new Error("mission_command_required");
+	const missionId = randomUUID();
+	return database.transaction(async (tx) => {
+		await tx.query(
+			`INSERT INTO missions (id,organization_id,project_id,title,command_text,created_by)
+			 VALUES ($1,$2,$3,$4,$5,$6)`,
+			[
+				missionId,
+				input.organizationId,
+				input.projectId ?? null,
+				input.title.trim(),
+				input.commandText.trim(),
+				input.createdBy ?? null,
+			],
+		);
+		let planningTaskId: string | null = null;
+		if (input.enqueuePlanningTask !== false) {
+			const master = (
+				await tx.query<{ master_agent_id: string | null }>(
+					"SELECT master_agent_id FROM org_agent_settings WHERE organization_id=$1",
+					[input.organizationId],
+				)
+			).rows[0]?.master_agent_id;
+			if (master) {
+				planningTaskId = await enqueueDirectAgentTask(tx, {
+					organizationId: input.organizationId,
+					projectId: input.projectId ?? null,
+					missionId,
+					capability: MASTER_CAPABILITY,
+					skill: "mission-plan",
+					agentId: master,
+					input: {
+						kind: "plan_mission",
+						missionId,
+						title: input.title.trim(),
+						commandText: input.commandText.trim(),
+					},
+				});
+			}
+		}
+		return { missionId, planningTaskId };
+	});
+}
+
+export async function appendMissionPlanVersion(
+	database: Database,
+	input: {
+		missionId: string;
+		organizationId: string;
+		plan: MissionPlanStep[];
+		budget?: Partial<AgentTaskBudget> | null;
+		proposedBy: { kind: "agent" | "user"; id: string; runId?: string };
+	},
+): Promise<number> {
+	if (!input.plan.length) throw new Error("mission_plan_empty");
+	return database.transaction(async (tx) => {
+		const mission = (
+			await tx.query<{ status: string; current_version: number }>(
+				"SELECT status,current_version FROM missions WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+				[input.missionId, input.organizationId],
+			)
+		).rows[0];
+		if (!mission) throw new Error("mission_not_found");
+		if (mission.status === "completed" || mission.status === "cancelled") {
+			throw new Error("mission_closed");
+		}
+		for (const step of input.plan) {
+			if (!step.capability?.trim() || step.capability.trim() === MASTER_CAPABILITY) {
+				throw new Error("mission_step_invalid_capability");
+			}
+		}
+		const nextVersion = mission.current_version + 1;
+		await tx.query(
+			`INSERT INTO mission_versions (id,mission_id,version,plan,budget,proposed_by)
+			 VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb)`,
+			[
+				randomUUID(),
+				input.missionId,
+				nextVersion,
+				JSON.stringify(input.plan),
+				JSON.stringify(normalizeTaskBudget(input.budget)),
+				JSON.stringify(input.proposedBy),
+			],
+		);
+		await tx.query(
+			"UPDATE missions SET status='awaiting_confirmation', current_version=$2, updated_at=now() WHERE id=$1",
+			[input.missionId, nextVersion],
+		);
+		return nextVersion;
+	});
+}
+
+/** Human-only confirmation of a proposed Mission plan; spawns execution tasks for each step. */
+export async function confirmMissionVersion(
+	database: Database,
+	input: {
+		missionId: string;
+		organizationId: string;
+		version: number;
+		confirmedByUserId: string | null;
+		note?: string;
+	},
+): Promise<{ confirmedVersion: number; taskIds: string[] }> {
+	return database.transaction(async (tx) => {
+		const mission = (
+			await tx.query<{ project_id: string | null; status: string; current_version: number; title: string }>(
+				"SELECT project_id,status,current_version,title FROM missions WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+				[input.missionId, input.organizationId],
+			)
+		).rows[0];
+		if (!mission) throw new Error("mission_not_found");
+		if (mission.status !== "awaiting_confirmation") throw new Error("mission_not_awaiting_confirmation");
+		if (input.version !== mission.current_version) throw new Error("mission_version_stale");
+
+		const ver = (
+			await tx.query<{ plan: MissionPlanStep[]; budget: Partial<AgentTaskBudget> }>(
+				"SELECT plan,budget FROM mission_versions WHERE mission_id=$1 AND version=$2",
+				[input.missionId, input.version],
+			)
+		).rows[0];
+		if (!ver) throw new Error("mission_version_not_found");
+
+		await tx.query(
+			`UPDATE missions SET status='running', confirmed_version=$2, confirmed_by=$3, confirmed_at=now(), updated_at=now()
+			 WHERE id=$1`,
+			[input.missionId, input.version, input.confirmedByUserId],
+		);
+		await tx.query(
+			`INSERT INTO decision_records (id,organization_id,project_id,category,decision,note,context,decided_by)
+			 VALUES ($1,$2,$3,'mission_plan','approved',$4,$5::jsonb,$6)`,
+			[
+				randomUUID(),
+				input.organizationId,
+				mission.project_id,
+				(input.note ?? "人工确认执行计划").slice(0, 1000),
+				JSON.stringify({ missionId: input.missionId, version: input.version, title: mission.title }),
+				input.confirmedByUserId,
+			],
+		);
+
+		const taskIds: string[] = [];
+		for (const step of ver.plan) {
+			const id = await enqueueDirectAgentTask(tx, {
+				organizationId: input.organizationId,
+				projectId: mission.project_id,
+				missionId: input.missionId,
+				capability: step.capability,
+				skill: step.skill ?? null,
+				input: {
+					stepKey: step.stepKey,
+					title: step.title,
+					...(step.input ?? {}),
+				},
+				budget: ver.budget,
+				allowedDomains: step.allowedDomains ?? [],
+			});
+			taskIds.push(id);
+		}
+		return { confirmedVersion: input.version, taskIds };
+	});
+}
+
+export async function requestAgentGate(
+	database: Database,
+	input: {
+		organizationId: string;
+		projectId?: string | null;
+		missionId?: string | null;
+		taskId?: string | null;
+		runId?: string | null;
+		requestedByAgentId?: string | null;
+		category: AgentGateCategory;
+		title: string;
+		summary?: string;
+		payload?: Record<string, unknown>;
+	},
+): Promise<string> {
+	if (!input.title.trim()) throw new Error("gate_title_required");
+	const gateId = randomUUID();
+	await database.query(
+		`INSERT INTO agent_gates (id,organization_id,project_id,mission_id,task_id,run_id,requested_by_agent_id,category,title,summary,payload)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
+		[
+			gateId,
+			input.organizationId,
+			input.projectId ?? null,
+			input.missionId ?? null,
+			input.taskId ?? null,
+			input.runId ?? null,
+			input.requestedByAgentId ?? null,
+			input.category,
+			input.title.trim(),
+			(input.summary ?? "").slice(0, 2000),
+			JSON.stringify(input.payload ?? {}),
+		],
+	);
+	return gateId;
+}
+
+/**
+ * Only humans can approve or reject a gate; neither the master agent nor worker agents can call this.
+ * Every decision writes an immutable `decision_records` row so Agents can cite past human decisions.
+ */
+export async function decideAgentGate(
+	database: Database,
+	input: {
+		gateId: string;
+		organizationId: string;
+		decision: "approved" | "rejected";
+		note: string;
+		decidedByUserId: string | null;
+	},
+): Promise<{ gateId: string; decisionId: string }> {
+	return database.transaction(async (tx) => {
+		const gate = (
+			await tx.query<{
+				id: string;
+				project_id: string | null;
+				category: string;
+				title: string;
+				status: string;
+				payload: Record<string, unknown>;
+			}>(
+				"SELECT id,project_id,category,title,status,payload FROM agent_gates WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+				[input.gateId, input.organizationId],
+			)
+		).rows[0];
+		if (!gate) throw new Error("gate_not_found");
+		if (gate.status !== "pending") throw new Error("gate_already_decided");
+
+		await tx.query(
+			`UPDATE agent_gates SET status=$2, decided_by=$3, decision_note=$4, decided_at=now() WHERE id=$1`,
+			[gate.id, input.decision, input.decidedByUserId, input.note.trim().slice(0, 2000)],
+		);
+		const decisionId = randomUUID();
+		await tx.query(
+			`INSERT INTO decision_records (id,organization_id,project_id,gate_id,category,decision,note,context,decided_by)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
+			[
+				decisionId,
+				input.organizationId,
+				gate.project_id,
+				gate.id,
+				gate.category,
+				input.decision,
+				input.note.trim().slice(0, 2000),
+				JSON.stringify({ title: gate.title, payload: gate.payload }),
+				input.decidedByUserId,
+			],
+		);
+		return { gateId: gate.id, decisionId };
+	});
+}
+
+export async function recordAgentTaskArtifact(
+	database: Database,
+	input: {
+		taskId: string;
+		runId: string;
+		organizationId: string;
+		projectId?: string | null;
+		agentId?: string | null;
+		kind: AgentTaskArtifactKind;
+		title: string;
+		content: Record<string, unknown>;
+		citationRefs?: string[];
+	},
+): Promise<string> {
+	if (!input.title.trim()) throw new Error("artifact_title_required");
+	const id = randomUUID();
+	await database.query(
+		`INSERT INTO agent_task_artifacts (id,task_id,run_id,organization_id,project_id,agent_id,kind,title,content,citation_refs)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb)`,
+		[
+			id,
+			input.taskId,
+			input.runId,
+			input.organizationId,
+			input.projectId ?? null,
+			input.agentId ?? null,
+			input.kind,
+			input.title.trim(),
+			JSON.stringify(input.content),
+			JSON.stringify([...new Set(input.citationRefs ?? [])]),
+		],
+	);
+	return id;
+}
+
+export async function executeIdempotentAgentToolCall(
+	database: Database,
+	input: {
+		runId: string;
+		taskId: string;
+		runnerId: string;
+		toolCallId: string;
+		toolName: string;
+		arguments: Record<string, unknown>;
+		execute: (
+			tx: Database,
+			context: {
+				organizationId: string;
+				projectId: string | null;
+				missionId: string | null;
+				capability: string;
+				skill: string | null;
+				agentId: string | null;
+				masterAgentId: string | null;
+				budget: AgentTaskBudget;
+				taskInput: Record<string, unknown>;
+			},
+		) => Promise<{ status: "complete" | "denied"; response: Record<string, unknown> }>;
+	},
+): Promise<{ status: "complete" | "denied"; response: Record<string, unknown>; replayed: boolean }> {
+	const argsJson = JSON.stringify(input.arguments ?? {});
+	const argsHash = sha256(`${input.toolName}:${argsJson}`);
+
+	return database.transaction(async (tx) => {
+		const existing = (
+			await tx.query<{ args_hash: string; status: "complete" | "denied"; response: Record<string, unknown> }>(
+				"SELECT args_hash,status,response FROM agent_task_tool_calls WHERE run_id=$1 AND tool_call_id=$2",
+				[input.runId, input.toolCallId],
+			)
+		).rows[0];
+		if (existing) {
+			if (existing.args_hash !== argsHash) throw new Error("tool_call_id_conflict");
+			return { status: existing.status, response: existing.response, replayed: true };
+		}
+
+		const active = (
+			await tx.query<{
+				organization_id: string;
+				project_id: string | null;
+				mission_id: string | null;
+				capability: string;
+				skill: string | null;
+				agent_id: string | null;
+				budget: Partial<AgentTaskBudget> | null;
+				input: Record<string, unknown>;
+				tool_calls_count: number;
+				elapsed_seconds: number;
+				master_agent_id: string | null;
+			}>(
+				`SELECT t.organization_id, t.project_id, t.mission_id, t.capability, t.skill, r.agent_id,
+				 t.budget, t.input, r.tool_calls_count,
+				 EXTRACT(EPOCH FROM (now() - r.started_at))::float AS elapsed_seconds,
+				 s.master_agent_id
+				 FROM agent_task_runs r
+				 JOIN agent_tasks t ON t.id=r.task_id
+				 JOIN runners rn ON rn.id=r.runner_id
+				 JOIN organizations o ON o.id=t.organization_id
+				 LEFT JOIN org_agent_settings s ON s.organization_id=t.organization_id
+				 LEFT JOIN projects p ON p.id=t.project_id
+				 WHERE r.id=$1 AND r.task_id=$2 AND r.runner_id=$3 AND r.status='running'
+				 AND t.status='leased' AND t.lease_owner=$3 AND t.lease_expires_at>now()
+				 AND rn.status='active' AND o.suspended_at IS NULL
+				 AND (t.project_id IS NULL OR p.deleted_at IS NULL)
+				 FOR UPDATE OF r`,
+				[input.runId, input.taskId, input.runnerId],
+			)
+		).rows[0];
+		if (!active) throw new Error("run_not_active");
+
+		const budget = normalizeTaskBudget(active.budget);
+		if (Buffer.byteLength(argsJson, "utf8") > budget.maxOutputBytes) {
+			throw new Error("tool_payload_exceeded");
+		}
+		if (active.elapsed_seconds > budget.maxWallClockSeconds) {
+			throw new Error("wall_clock_budget_exceeded");
+		}
+		if (active.tool_calls_count >= budget.maxToolCalls) {
+			throw new Error("tool_call_budget_exceeded");
+		}
+
+		const outcome = await input.execute(tx, {
+			organizationId: active.organization_id,
+			projectId: active.project_id,
+			missionId: active.mission_id,
+			capability: active.capability,
+			skill: active.skill,
+			agentId: active.agent_id,
+			masterAgentId: active.master_agent_id ?? null,
+			budget,
+			taskInput: active.input,
+		});
+
+		const responseJson = JSON.stringify(outcome.response);
+		if (Buffer.byteLength(responseJson, "utf8") > budget.maxOutputBytes * 2) {
+			throw new Error("tool_response_exceeded");
+		}
+
+		await tx.query("UPDATE agent_task_runs SET tool_calls_count=tool_calls_count+1 WHERE id=$1", [input.runId]);
+		await tx.query(
+			`INSERT INTO agent_task_tool_calls (run_id,tool_call_id,task_id,organization_id,project_id,tool_name,args_hash,status,response)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+			[
+				input.runId,
+				input.toolCallId,
+				input.taskId,
+				active.organization_id,
+				active.project_id,
+				input.toolName,
+				argsHash,
+				outcome.status,
+				responseJson,
+			],
+		);
+		return { ...outcome, replayed: false };
 	});
 }

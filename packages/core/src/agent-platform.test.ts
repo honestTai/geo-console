@@ -1,16 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	addRoutingRuleVersion,
+	appendMissionPlanVersion,
 	approveAgent,
 	authenticateRunner,
 	claimAgentTask,
 	completeAgentTask,
+	confirmMissionVersion,
+	createMission,
 	createRunner,
+	decideAgentGate,
 	disableAgent,
+	enqueueDirectAgentTask,
+	executeIdempotentAgentToolCall,
 	failAgentTask,
 	ingestEvent,
 	registerAgent,
 	renewAgentTaskLease,
+	requestAgentGate,
 	revokeRunner,
 	routeEvent,
 	setMasterAgent,
@@ -441,6 +448,199 @@ describe("项目封档", () => {
 				dedupeKey: "y",
 			});
 			expect(noProject.duplicate).toBe(false);
+		} finally {
+			await database.close();
+		}
+	});
+});
+
+describe("P2 编排、门禁、幂等工具与预算熔断", () => {
+	it("orchestrate 任务只能由当前主控 Agent 领取；切换主控后新任务立即交给新主控", async () => {
+		const database = await setup();
+		try {
+			const master1 = await approvedAgent(database, "master-1", ["orchestrate"]);
+			const master2 = await approvedAgent(database, "master-2", ["orchestrate"]);
+			const runner1 = await createRunner(database, { organizationId: ORG, name: "r1", agentIds: [master1] });
+			const runner2 = await createRunner(database, { organizationId: ORG, name: "r2", agentIds: [master2] });
+
+			await enqueueDirectAgentTask(database, { organizationId: ORG, capability: "orchestrate" });
+			// Without master_agent_id configured, neither runner may claim orchestrate tasks.
+			expect(await claimAgentTask(database, runner1.id)).toBeNull();
+			expect(await claimAgentTask(database, runner2.id)).toBeNull();
+
+			await setMasterAgent(database, ORG, master1, USER);
+			expect(await claimAgentTask(database, runner2.id)).toBeNull();
+			const claimed1 = await claimAgentTask(database, runner1.id);
+			expect(claimed1?.agentId).toBe(master1);
+
+			await setMasterAgent(database, ORG, master2, USER);
+			await enqueueDirectAgentTask(database, { organizationId: ORG, capability: "orchestrate" });
+			expect(await claimAgentTask(database, runner1.id)).toBeNull();
+			const claimed2 = await claimAgentTask(database, runner2.id);
+			expect(claimed2?.agentId).toBe(master2);
+		} finally {
+			await database.close();
+		}
+	});
+
+	it("Mission 计划只追加且必须经人工确认后才生成执行任务，门禁决策写入不可变记录", async () => {
+		const database = await setup();
+		try {
+			const master = await approvedAgent(database, "master", ["orchestrate"]);
+			await setMasterAgent(database, ORG, master, USER);
+
+			const { missionId, planningTaskId } = await createMission(database, {
+				organizationId: ORG,
+				projectId: "p1",
+				title: "整理产品 FAQ",
+				commandText: "先梳理客户常见问题并生成草稿",
+				createdBy: USER,
+			});
+			expect(planningTaskId).not.toBeNull();
+
+			const v1 = await appendMissionPlanVersion(database, {
+				missionId,
+				organizationId: ORG,
+				plan: [{ stepKey: "s1", title: "梳理知识条目", capability: "kb.maintain", skill: "faq-clean" }],
+				budget: { maxWallClockSeconds: 120, maxToolCalls: 6, maxOutputBytes: 32_768, maxCostMicros: 50_000 },
+				proposedBy: { kind: "agent", id: master },
+			});
+			expect(v1).toBe(1);
+			await expect(database.query("DELETE FROM mission_versions WHERE mission_id=$1", [missionId])).rejects.toThrow(
+				"agent_history_immutable",
+			);
+
+			const confirmed = await confirmMissionVersion(database, {
+				missionId,
+				organizationId: ORG,
+				version: 1,
+				confirmedByUserId: USER,
+				note: "同意执行该计划",
+			});
+			expect(confirmed.taskIds).toHaveLength(1);
+
+			const gateId = await requestAgentGate(database, {
+				organizationId: ORG,
+				projectId: "p1",
+				missionId,
+				requestedByAgentId: master,
+				category: "external_publish",
+				title: "申请对外发布 FAQ",
+				summary: "需人工核对后发布",
+			});
+			const decided = await decideAgentGate(database, {
+				gateId,
+				organizationId: ORG,
+				decision: "approved",
+				note: "已核对无误，允许进入人工发布流程",
+				decidedByUserId: USER,
+			});
+			await expect(
+				database.query("UPDATE decision_records SET note='tampered' WHERE id=$1", [decided.decisionId]),
+			).rejects.toThrow("agent_history_immutable");
+		} finally {
+			await database.close();
+		}
+	});
+
+	it("工具调用按 (run_id, tool_call_id) 幂等，并强制执行调用次数、产出大小与自报成本熔断", async () => {
+		const database = await setup();
+		try {
+			const worker = await approvedAgent(database, "worker", ["kb.maintain"]);
+			const runner = await createRunner(database, { organizationId: ORG, name: "r-budget", agentIds: [worker] });
+			const taskId = await enqueueDirectAgentTask(database, {
+				organizationId: ORG,
+				projectId: "p1",
+				capability: "kb.maintain",
+				budget: { maxWallClockSeconds: 60, maxToolCalls: 2, maxOutputBytes: 1024, maxCostMicros: 1000 },
+			});
+			const claimed = (await claimAgentTask(database, runner.id, 60))!;
+			expect(claimed.taskId).toBe(taskId);
+
+			let executions = 0;
+			const first = await executeIdempotentAgentToolCall(database, {
+				runId: claimed.runId,
+				taskId: claimed.taskId,
+				runnerId: runner.id,
+				toolCallId: "tc-1",
+				toolName: "read_task_context",
+				arguments: { page: 1 },
+				execute: async () => {
+					executions += 1;
+					return { status: "complete", response: { ok: true, seq: executions } };
+				},
+			});
+			expect(first).toEqual({ status: "complete", response: { ok: true, seq: 1 }, replayed: false });
+
+			// Replaying same (runId, toolCallId) with identical args returns cached response without consuming quota!
+			const replay = await executeIdempotentAgentToolCall(database, {
+				runId: claimed.runId,
+				taskId: claimed.taskId,
+				runnerId: runner.id,
+				toolCallId: "tc-1",
+				toolName: "read_task_context",
+				arguments: { page: 1 },
+				execute: async () => {
+					executions += 1;
+					return { status: "complete", response: { ok: true, seq: executions } };
+				},
+			});
+			expect(replay).toEqual({ status: "complete", response: { ok: true, seq: 1 }, replayed: true });
+			expect(executions).toBe(1);
+
+			// Same toolCallId with different args is rejected as conflict.
+			await expect(
+				executeIdempotentAgentToolCall(database, {
+					runId: claimed.runId,
+					taskId: claimed.taskId,
+					runnerId: runner.id,
+					toolCallId: "tc-1",
+					toolName: "read_task_context",
+					arguments: { page: 2 },
+					execute: async () => ({ status: "complete", response: {} }),
+				}),
+			).rejects.toThrow("tool_call_id_conflict");
+
+			// Second distinct call reaches maxToolCalls = 2; third call trips circuit breaker!
+			await executeIdempotentAgentToolCall(database, {
+				runId: claimed.runId,
+				taskId: claimed.taskId,
+				runnerId: runner.id,
+				toolCallId: "tc-2",
+				toolName: "read_task_context",
+				arguments: {},
+				execute: async () => ({ status: "complete", response: { ok: 2 } }),
+			});
+			await expect(
+				executeIdempotentAgentToolCall(database, {
+					runId: claimed.runId,
+					taskId: claimed.taskId,
+					runnerId: runner.id,
+					toolCallId: "tc-3",
+					toolName: "read_task_context",
+					arguments: {},
+					execute: async () => ({ status: "complete", response: { ok: 3 } }),
+				}),
+			).rejects.toThrow("tool_call_budget_exceeded");
+
+			// Oversized output and over-budget self-reported cost are rejected.
+			await expect(
+				completeAgentTask(database, claimed.taskId, runner.id, { output: { big: "x".repeat(2000) } }),
+			).rejects.toThrow("output_budget_exceeded");
+			await expect(
+				completeAgentTask(database, claimed.taskId, runner.id, {
+					output: { ok: true },
+					reportedUsage: { costMicros: 1500 },
+				}),
+			).rejects.toThrow("cost_budget_exceeded");
+
+			// Within budget completes cleanly.
+			expect(
+				await completeAgentTask(database, claimed.taskId, runner.id, {
+					output: { ok: true },
+					reportedUsage: { costMicros: 800 },
+				}),
+			).toBe(true);
 		} finally {
 			await database.close();
 		}

@@ -1699,6 +1699,36 @@ export type AgentRunStatus = "running" | "complete" | "failed" | "expired";
 export type DeclaredModel = { provider?: string; name?: string };
 export type AgentRoutingMatch = { source: string; types: string[]; projectId?: string };
 export type AgentRoutingTarget = { capability: string; agentId?: string; skill?: string };
+export type AgentTaskBudget = {
+	maxWallClockSeconds: number;
+	maxToolCalls: number;
+	maxOutputBytes: number;
+	maxCostMicros: number | null;
+};
+export type MissionStatus = "planning" | "awaiting_confirmation" | "running" | "completed" | "cancelled";
+export type AgentGateCategory =
+	| "external_publish"
+	| "budget_exceeded"
+	| "data_export_or_delete"
+	| "permission_or_secret"
+	| "routing_or_gate_rule"
+	| "public_knowledge";
+export type AgentGateStatus = "pending" | "approved" | "rejected";
+export type AgentTaskArtifactKind =
+	| "article_draft"
+	| "verification_summary"
+	| "reply_draft"
+	| "kb_proposal"
+	| "capture_summary"
+	| "task_note";
+export type MissionPlanStep = {
+	stepKey: string;
+	title: string;
+	capability: string;
+	skill?: string | null;
+	input?: Record<string, unknown>;
+	allowedDomains?: string[];
+};
 
 export const agents = pgTable(
 	"agents",
@@ -1813,6 +1843,8 @@ export const agentTasks = pgTable(
 			.notNull()
 			.references(() => organizations.id),
 		projectId: text("project_id").references(() => projects.id),
+		missionId: text("mission_id").references((): AnyPgColumn => missions.id),
+		parentTaskId: text("parent_task_id").references((): AnyPgColumn => agentTasks.id),
 		ruleKey: text("rule_key"),
 		ruleVersion: integer("rule_version"),
 		eventIds: jsonb("event_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
@@ -1820,6 +1852,11 @@ export const agentTasks = pgTable(
 		skill: text("skill"),
 		agentId: text("agent_id").references(() => agents.id),
 		input: jsonb("input").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		budget: jsonb("budget")
+			.$type<AgentTaskBudget>()
+			.notNull()
+			.default(sql`'{"maxWallClockSeconds":300,"maxToolCalls":16,"maxOutputBytes":262144,"maxCostMicros":null}'::jsonb`),
+		allowedDomains: jsonb("allowed_domains").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
 		groupKey: text("group_key"),
 		groupParallel: integer("group_parallel").notNull().default(1),
 		status: text("status").$type<AgentTaskStatus>().notNull().default("pending"),
@@ -1853,6 +1890,8 @@ export const agentTaskRuns = pgTable(
 		agentId: text("agent_id").references(() => agents.id),
 		attempt: integer("attempt").notNull(),
 		status: text("status").$type<AgentRunStatus>().notNull().default("running"),
+		toolCallsCount: integer("tool_calls_count").notNull().default(0),
+		isolationInfo: jsonb("isolation_info").$type<Record<string, unknown> | null>(),
 		output: jsonb("output"),
 		error: text("error"),
 		reportedUsage: jsonb("reported_usage").$type<Record<string, unknown> | null>(),
@@ -1860,4 +1899,130 @@ export const agentTaskRuns = pgTable(
 		finishedAt: timestamp("finished_at", { withTimezone: true }),
 	},
 	(t) => [uniqueIndex("agent_task_runs_task_attempt_idx").on(t.taskId, t.attempt)],
+);
+export const missions = pgTable(
+	"missions",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		title: text("title").notNull(),
+		commandText: text("command_text").notNull(),
+		status: text("status").$type<MissionStatus>().notNull().default("planning"),
+		currentVersion: integer("current_version").notNull().default(0),
+		confirmedVersion: integer("confirmed_version"),
+		createdBy: text("created_by").references(() => users.id),
+		confirmedBy: text("confirmed_by").references(() => users.id),
+		confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+		createdAt,
+		updatedAt,
+	},
+	(t) => [index("missions_org_status_idx").on(t.organizationId, t.status, t.createdAt)],
+);
+export const missionVersions = pgTable(
+	"mission_versions",
+	{
+		id: id("id"),
+		missionId: text("mission_id")
+			.notNull()
+			.references(() => missions.id),
+		version: integer("version").notNull(),
+		plan: jsonb("plan").$type<MissionPlanStep[]>().notNull().default(sql`'[]'::jsonb`),
+		budget: jsonb("budget").$type<Partial<AgentTaskBudget>>().notNull().default(sql`'{}'::jsonb`),
+		proposedBy: jsonb("proposed_by").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [uniqueIndex("mission_versions_mission_ver_idx").on(t.missionId, t.version)],
+);
+export const agentGates = pgTable(
+	"agent_gates",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		missionId: text("mission_id").references(() => missions.id),
+		taskId: text("task_id").references(() => agentTasks.id),
+		runId: text("run_id").references(() => agentTaskRuns.id),
+		requestedByAgentId: text("requested_by_agent_id").references(() => agents.id),
+		category: text("category").$type<AgentGateCategory>().notNull(),
+		title: text("title").notNull(),
+		summary: text("summary").notNull().default(""),
+		payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		status: text("status").$type<AgentGateStatus>().notNull().default("pending"),
+		decidedBy: text("decided_by").references(() => users.id),
+		decisionNote: text("decision_note"),
+		decidedAt: timestamp("decided_at", { withTimezone: true }),
+		createdAt,
+	},
+	(t) => [index("agent_gates_org_status_idx").on(t.organizationId, t.status, t.createdAt)],
+);
+export const decisionRecords = pgTable(
+	"decision_records",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		gateId: text("gate_id").references(() => agentGates.id),
+		category: text("category").notNull(),
+		decision: text("decision").$type<"approved" | "rejected">().notNull(),
+		note: text("note").notNull().default(""),
+		context: jsonb("context").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		decidedBy: text("decided_by").references(() => users.id),
+		decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [index("decision_records_org_idx").on(t.organizationId, t.decidedAt)],
+);
+export const agentTaskToolCalls = pgTable(
+	"agent_task_tool_calls",
+	{
+		runId: text("run_id")
+			.notNull()
+			.references(() => agentTaskRuns.id),
+		toolCallId: text("tool_call_id").notNull(),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => agentTasks.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		toolName: text("tool_name").notNull(),
+		argsHash: text("args_hash").notNull(),
+		status: text("status").$type<"complete" | "denied">().notNull(),
+		response: jsonb("response").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [
+		uniqueIndex("agent_task_tool_calls_pk_idx").on(t.runId, t.toolCallId),
+		index("agent_task_tool_calls_task_idx").on(t.taskId, t.createdAt),
+	],
+);
+export const agentTaskArtifacts = pgTable(
+	"agent_task_artifacts",
+	{
+		id: id("id"),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => agentTasks.id),
+		runId: text("run_id")
+			.notNull()
+			.references(() => agentTaskRuns.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		agentId: text("agent_id").references(() => agents.id),
+		kind: text("kind").$type<AgentTaskArtifactKind>().notNull(),
+		title: text("title").notNull(),
+		content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+		citationRefs: jsonb("citation_refs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		createdAt,
+	},
+	(t) => [index("agent_task_artifacts_task_idx").on(t.taskId, t.createdAt)],
 );
