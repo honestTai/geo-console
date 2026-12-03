@@ -1,5 +1,7 @@
 # 本机与服务器部署
 
+多 Agent 平台底座（P1）随 API/Web 发布增量迁移 `0032_multi_agent_core.sql` 与 `0033_multi_agent_authorization.sql`（纯加法建表、只追加触发器与授权策略，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器或暴露端口；`apps/runner`（`@geo/runner`）为运行在用户本机或内网节点的出站 CLI 进程（`GEO_API_URL` + `GEO_RUNNER_TOKEN`），长轮询访问既有 API `/api/runner/v1/*`。升级前备份数据库，`0032` 新增表一并纳入备份；新权限 `page.agent_platform` 与 `agent_platform.*` 需显式授予机构与角色，回滚保留新增表，不触碰任何历史采集证据。
+
 源码入口统一跳转 GitHub Releases，工作台固定对应版本、官网链接 latest；旧 `/source/*` 重定向到 GitHub。发布时先生成并核验源码归档，提交并打标签，然后上传同版归档为 Release 资产，最后部署。首版 v0.1.0。站内归档仍作为打包校验输入，不能把其 HTTP 302 判定为下载失败。
 
 搜索入口见 `docs/search-discovery.md`：随 landing 发布 robots/sitemap/llms 与 Markdown。Web Caddy 对缺失静态页面返回 404，保留业务 SPA 回退；部署验证文本/XML MIME、canonical 别名重定向、noindex 和 404。站长平台验证需网站所有者账号，本次没有新增业务或数据库变更。

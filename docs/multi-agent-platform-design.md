@@ -1,7 +1,7 @@
 # 多 Agent 协作平台设计提案
 
-> 状态：**设计提案，未实现**。本文不改变任何现有行为、数据契约或部署；实现事实以代码和 `docs/architecture.md` 为准。
-> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库）
+> 状态：**P1（底座与最小闭环 P1a–P1e）已在分支 `feat/multi-agent-platform` 实现；P2–P6 仍为设计提案**。已实现行为以代码、`0032-0033` 迁移与 `docs/architecture.md` 为准。
+> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1 全部切片）
 > 调研代码基准：`18fbacc`（`main`）
 
 ## 1. 蓝图
@@ -521,11 +521,11 @@ flowchart LR
 
 | 切片 | 内容 | 验收 |
 | --- | --- | --- |
-| P1a 数据与队列核心 | migration `0032`：`agents`、`agent_versions`、`runners`、`event_inbox`、`routing_rules`、`agent_tasks`、`agent_task_runs`；Drizzle 声明；`packages/core` 里的领取/续租/回写/清扫函数；沿用 `geo_guard_project_row` 与不可变触发器 | PGlite 测试：事件去重、规则路由生成任务、租约领取/续租/过期回队、幂等回写、封档后只读、只追加表不可改 |
-| P1b 授权与 API | 在授权目录登记新页面/动作/工具（未登记默认拒绝）；Agent 注册与批准、规则管理、任务列表 API；机构与客户范围校验 | 授权测试：未授权 403、跨机构不可见、新增 Agent 需批准、改规则写审计 |
-| P1c Runner 与最小 Agent | 新 app：Runner 长轮询领取、租约续租、启动一个 CLI 进程（内置最小自研 Agent，不依赖外部 Agent）、回写产出；本地 MCP 代理只做占位（只读 1 个工具） | 端到端：事件 → 规则 → 任务 → Runner → 产出；Runner 掉线后任务回队列；超时终止进程 |
-| P1d 总控台最小界面 | Agent 列表/批准、任务与 Run 列表、门禁待办 | 与现有白色侧栏/蓝色主题一致；空状态如实显示，不放示例数据 |
-| P1e 文档与 skill 同步 | `docs/architecture.md`、`docs/operations.md`、`docs/deployment.md`、`docs/capability-matrix.md`、`geo-development` 的 `project-map.md`/`domain-contracts.md`、`geo-operations` runbook | `corepack pnpm check-drift -- --major --base 3649a3d` 通过，并人工核对文字确实描述新行为 |
+| P1a 数据与队列核心（已完成） | migration `0032`：`agents`、`agent_versions`、`runners`、`event_inbox`、`routing_rules`、`agent_tasks`、`agent_task_runs`；Drizzle 声明；`packages/core` 里的领取/续租/回写/清扫函数；沿用 `geo_guard_project_row` 与不可变触发器 | PGlite 测试：事件去重、规则路由生成任务、租约领取/续租/过期回队、幂等回写、封档后只读、只追加表不可改 |
+| P1b 授权与 API（已完成） | migration `0033` 在授权目录登记 `page.agent_platform`、`agent_platform.*` 与 MCP 占位工具策略（未登记默认拒绝）；Agent 注册与批准、Runner 管理、规则管理、事件/任务列表及 `/api/runner/v1/*` 协议；机构与客户范围校验 | 授权测试：未授权 403、跨机构与跨客户范围 404、新增 Agent 需人工批准、改规则与令牌操作写审计、短期 Run 令牌校验通过 |
+| P1c Runner 与最小 Agent（已完成） | 新 app `apps/runner`（`@geo/runner`）：长轮询领取、租约续租、隔离临时目录启动 CLI 进程（内置最小自研 Agent）、回写产出；本机 `127.0.0.1` 回环 MCP 代理（只读 `read_task_context`） | 端到端：事件 → 规则 → 任务 → Runner → 产出；Runner 掉线后任务回队列且旧 Run 标 `expired`；超时终止子进程 |
+| P1d 总控台最小界面（已完成） | `AgentPlatform.tsx`：门禁待办（待批 Agent 审批）、任务与 Run 详情抽屉、Agent/主控与本地 Runner 令牌管理、路由规则版本列表 | 与现有白色侧栏/蓝色主题一致；真实空状态与可恢复错误提示，不内置示例数据，未上报用量如实显示 |
+| P1e 文档与 skill 同步（已完成） | `docs/architecture.md`、`docs/operations.md`、`docs/deployment.md`、`docs/capability-matrix.md`、`geo-development` 的 `project-map.md`/`domain-contracts.md`、`geo-operations` runbook、`geo-deployment` skill | `corepack pnpm check-drift -- --major --base 3649a3d` 通过，并人工核对文字描述实际 P1 行为 |
 
 P1 **不包含**：ACP 客户端、真实外部 Agent、MCP 工具集（只有占位工具）、知识库 vault、浏览器采样、评论回复。
 

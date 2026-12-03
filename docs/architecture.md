@@ -1,5 +1,7 @@
 # 架构与数据边界
 
+多 Agent 协作底座（P1，迁移 `0032-0033`）：新增机构级 Agent 注册与不可变版本（`agents/agent_versions/org_agent_settings`）、本地设备令牌（`runners`，仅存 SHA-256）、统一事件收件箱（`event_inbox`，按 `organization_id + source + dedupe_key` 去重）、只追加路由规则（`routing_rules`，按能力与规则键版本匹配，不含模型选择）及带租约的任务与运行记录（`agent_tasks/agent_task_runs`）。服务端由 `agent-platform-routes.ts` / `agent-platform-service.ts` 提供总控 API（机构隔离 + 客户范围过滤 + 人工门禁审批与事务内审计）和 `/api/runner/v1/*` 协议；独立工作区应用 `apps/runner`（`@geo/runner`）通过长轮询主动领取任务、周期续租、在受限临时目录启动 CLI 子进程（内置最小自研 Agent 或 `cli-exec`），并在本机 `127.0.0.1` 启动回环 MCP 代理，仅以本次 Run 的短期签名令牌 `grun.*` 访问服务端受控工具网关（P1 仅登记只读占位工具 `read_task_context`，未登记工具一律拒绝）。Web 工作台新增机构管理页“Agent 总控台”（`AgentPlatform.tsx`）。原始采集证据表未做任何修改；ACP 客户端、知识库 Vault 与浏览器采样仍属后续分期，见 `docs/multi-agent-platform-design.md`。
+
 v0.1.0 源码与版本下载统一到 GitHub。Login/AccountControl 指向对应 Release，并在新标签打开；官网、许可页与 README 指向仓库/Releases。Web Caddy 将旧 source 路径重定向，不再直接返回站内 ZIP；业务接口与权限不变。
 
 官网搜索与 AI 资料入口由 `scripts/build-discovery.mjs` 生成，与帮助内容源联动；JSON-LD 只描述实际公开产品，不含虚构评分或价格。Web Caddy 仅业务 SPA 使用首页回退，公开静态缺失资源返回 404。详见 `docs/search-discovery.md`，业务 API/证据/权限保持不变。

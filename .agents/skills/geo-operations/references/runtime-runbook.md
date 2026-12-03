@@ -1,5 +1,7 @@
 # GEO Console Runtime Runbook
 
+多 Agent 平台队列与 Runner 排障（P1）：检查 `agents.status`（`pending` 需人工在“Agent 总控台 → 门禁待办”批准，Runner 不能绑定未批准 Agent）、`runners.status/last_seen_at` 与 `routing_rules` 最高版本的 `enabled`。事件状态为 `ignored`（`route_note='no_matching_rule'`）表示无匹配启用规则。任务卡在 `leased` 时对照 `lease_expires_at` 与 `attempts/max_attempts`：未耗尽重试的任务在租约过期后自动回到可领取池，旧 `agent_task_runs` 记为 `expired`；已耗尽重试的任务在租约过期后由 `sweepTerminalLeases` 和 API 分钟定时收敛为 `failed`（不要手工把未完成任务改为 `complete`）。MCP 调用返回 401 说明 `grun.*` 短期令牌已随 Run 结束、租约过期、Runner 撤销或机构封禁失效；返回 403 检查工具名是否越出 P1 只读白名单 `read_task_context` 或策略 `agent_platform.tool.read_task_context` 是否被停用。客户封档/删除报 409 时一并检查该客户的 `pending/leased` `agent_tasks`。备份包含 `0032` 全部新表；既有机构需显式授予 `page.agent_platform` 与 `agent_platform.*`。
+
 源码 Docker 快启使用独立 `zzgeo-quickstart` 项目，配置/随机密钥在 `.quickstart/`，数据和证据保存在 Docker volumes；停止不删除卷，缺失密钥必须恢复。见 `docs/docker-quickstart.md`。官网模拟 Demo 不调用业务服务，其状态不能用于判断生产 Worker 是否在线。
 
 内容运营排障先看 `docs/content-operations.md`：article_quality 由 Semantic Worker 独立一槽处理，检查版本/知识修订/审批/租约。失效结果必须新建质检，不修改历史。发布工单仅人工执行，submitted 是回执待复核，verified 只代表对应版本交付已核对。无自动 CMS 或浏览器发文。0028-0031 和 API/Web/Agent/Semantic Worker 保持同版，备份覆盖全部新增表；既有机构新权限不自动授予。

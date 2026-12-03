@@ -1,5 +1,7 @@
 # GEO Console Project Map
 
+多 Agent 平台底座（P1）：migration `0032-0033` → `packages/core/src/agent-platform.ts`（Agent 注册/批准/停用与不可变版本、主控指定、Runner 令牌哈希与并发上限、事件去重与规则路由合并、任务租约领取/续租/幂等完成/失败重排/过期清扫）→ `apps/worker/src/agent-platform-service.ts` 与 `agent-platform-routes.ts`（机构边界 + 可选项目客户范围过滤、事务内 `audit_logs`、`/api/runner/v1/*` 长轮询协议与单次 Run 短期令牌 `grun.*` 受控 MCP 网关，P1 仅暴露只读 `read_task_context`）→ `apps/runner`（`@geo/runner`：长轮询接单、续租、本机 `127.0.0.1` 回环 MCP 代理、隔离临时目录启动 `builtin-agent-cli.ts` 或 `cli-exec` 并支持超时终止进程）→ Web `AgentPlatform.tsx`（`page.agent_platform` 机构菜单，`lazy-views.tsx`/`Management.tsx`/`App.tsx` 装配）。`authorization/resources.ts` 注册 `platform_agent`/`agent_runner`/`agent_task`/`agent_event`；`project-lifecycle.ts` 与 `queue-recovery.ts` 接入未结束 `agent_tasks` 检查与过期租约收敛。设计边界见 `docs/multi-agent-platform-design.md`。
+
 源码跳转：Login/AccountControl → GitHub Release v0.1.0（未来版本需同步），官网/README → GitHub 仓库与 Releases/latest；Web.Caddyfile 将旧 source 路径 302 至 GitHub。完整性校验仍使用本地源码归档，GitHub Release 上传版本 ZIP/校验文件，见 docs/releases/v0.1.0.md。
 
 搜索入口：`build-public-docs.mjs` → `build-discovery.mjs` → robots/sitemap/llms.txt/full/Markdown 与三页 canonical/JSON-LD；`check-discovery.mjs` 校验。`docker/caddy/Web.Caddyfile` 管理别名重定向、Markdown MIME、非搜索页面 noindex 与静态 404；见 `docs/search-discovery.md`。不要把体验地址、业务证据或虚构指标放入公开 AI 说明。

@@ -1,5 +1,7 @@
 # 云端 GEO 能力矩阵
 
+多 Agent 协作总控底座（P1）：新增机构级“Agent 总控台”（门禁待办、任务与 Run 记录、Agent 与本地 Runner 令牌、版本化事件路由规则）与本地 `@geo/runner` 执行器。支持事件按 `(organization_id, source, dedupe_key)` 去重与同对象窗口合并、按能力匹配在线 Runner、租约领取/续租/掉线重排与过期清扫、内置最小 CLI Agent 隔离目录执行及本机回环 MCP 代理（单次 Run 短期令牌 `grun.*`，P1 仅暴露只读 `read_task_context`）。平台不替 Agent 选模型，自报模型与自报用量保持未验证披露（未上报为 `null`，不估算）；新增 Agent、主控设置与规则变更均受权限门控并写审计。ACP 外部客户端、知识库 Vault、浏览器采样与评论回复不在 P1 实现范围，见 `docs/multi-agent-platform-design.md`。
+
 官网支持 20 菜单的模拟 Demo，具备内存新增、编辑、删除、筛选、状态与 JSON 导出。监测/Agent/审计/质检仅模拟状态，不代表真实执行；正式体验账号仍私下申请。平台 logo、HRouter 明确外链与 GitHub 入口齐备。Docker 一键自构建包含完整服务，首次生成随机密钥，不使用预设密码。
 
 完整开源发行（2026-09-09）：Web、API、采集、指标、证据、诊断、Agent、报告与桌面客户端采用 AGPL-3.0-only，允许依协议商用，无私有核心依赖。官网公开完整源码下载和帮助文档，官方体验采用邮件申请，不公开登录入口。帮助覆盖 21 章与 20 张脱敏实际界面，保留真实空状态；旧模拟演示转为体验申请页。源码公开不包含业务数据、密钥或 Git 历史，见 `docs/public-distribution.md`。
@@ -48,6 +50,7 @@
 | 桌面客户端 | 面向全部用户的 Tauri 2 客户端、内置 Web 构建与本地 pi-agent-core、Tauri Channel 模型流、浏览器同步调试、应用内检查更新、签名更新包 | 不保存 HRouter Key/数据库/证据文件；桌面专用请求同时校验客户端头与 User-Agent；更新私钥不进仓库 |
 | 运行日志 | 独立 Log Service、结构化批量采集、Trace ID、租户筛选、分页、CSV、自动刷新、90 天默认保留和手动清理 | 双重脱敏；不可保存回答/网页/raw；清理不触碰业务审计或证据 |
 | 部署 | 根路径官网、`/app/` 同步工作台、Tauri 桌面客户端、API、Log Service、Capture/Semantic/Agent/Report Worker、PostgreSQL、S3兼容存储、Caddy | PGlite 仅开发测试；日志服务只在内网 3020 |
+| 多 Agent 协作总控台（P1） | 机构级 CLI Agent 注册与人工批准门禁、主控 Agent 指定、本地 Runner 令牌（SHA-256 存储与撤销）、只追加版本化路由规则、事件收件箱去重与同对象任务合并、Runner 长轮询接单/续租/超时终止进程、内置最小自研 CLI Agent 与本机回环只读占位 MCP 代理 | 平台不选模型，自报模型与自报用量为未验证披露（未上报保持 `null`）；主控无门禁代批权；未登记 MCP 工具默认拒绝；P1 不含外部 ACP 客户端、知识库 Vault、浏览器采样与自动对外发送 |
 
 借鉴 Elmo、Ansvisor、open-geo、GEO Optimizer 和 Semrush 的有价值工作流，但没有携带它们的营销站、计费、白标、海外 Provider 或额外基础设施。
 
