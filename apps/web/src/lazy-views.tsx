@@ -7,6 +7,9 @@ export const Publications = lazy(() =>
 );
 
 // Feature modules load on demand; importing this registry does not load every management/report dependency.
+export const AgentPlatform = lazy(() =>
+	import("./components/AgentPlatform").then((module) => ({ default: module.AgentPlatform })),
+);
 export const Articles = lazy(() => import("./components/Articles").then((module) => ({ default: module.Articles })));
 export const Attribution = lazy(() =>
 	import("./components/Attribution").then((module) => ({ default: module.Attribution })),

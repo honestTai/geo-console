@@ -759,6 +759,7 @@ export type View =
 	| "attribution"
 	| "report"
 	| "customers"
+	| "agentPlatform"
 	| "knowledge"
 	| "settings"
 	| "members"
@@ -768,6 +769,7 @@ export type View =
 	| "organizations";
 export const managementViews: View[] = [
 	"customers",
+	"agentPlatform",
 	"knowledge",
 	"settings",
 	"members",

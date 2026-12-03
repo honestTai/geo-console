@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { hasPermission } from "../access";
 import {
+	AgentPlatform,
 	AuditLogs,
 	KnowledgeBase,
 	Members,
@@ -53,6 +54,7 @@ export function ManagementWorkspace({
 			onSelectView={onSelectView}
 		>
 			{view === "customers" && customerContent}
+			{view === "agentPlatform" && <AgentPlatform />}
 			{view === "knowledge" && (
 				<KnowledgeBase initialIndustry={null} canWrite={hasPermission(user, "knowledge.manage")} />
 			)}

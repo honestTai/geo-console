@@ -33,6 +33,7 @@ export const views: Array<{ id: View; label: string; icon: typeof IconActivity }
 	{ id: "report", label: "复测报告", icon: IconReportAnalytics },
 	{ id: "articles", label: "优化文章", icon: IconArticle },
 	{ id: "customers", label: "客户管理", icon: IconBuilding },
+	{ id: "agentPlatform", label: "Agent 总控台", icon: IconSparkles },
 	{ id: "knowledge", label: "问题知识库", icon: IconBook2 },
 	{ id: "settings", label: "平台设置", icon: IconSettings },
 	{ id: "members", label: "机构成员", icon: IconUsers },
