@@ -2028,3 +2028,147 @@ export const agentTaskArtifacts = pgTable(
 	},
 	(t) => [index("agent_task_artifacts_task_idx").on(t.taskId, t.createdAt)],
 );
+
+export type KbLayer = "raw" | "wiki";
+export type KbNoteType =
+	| "customer_fact"
+	| "product"
+	| "case"
+	| "faq"
+	| "decision"
+	| "answered_question"
+	| "entity"
+	| "topic"
+	| "index"
+	| "raw_source";
+export type KbNoteStatus = "draft" | "approved" | "withdrawn" | "archived";
+export type KbRiskTier = "low" | "medium" | "high";
+export type KbReviewAction =
+	| "auto_merge_low"
+	| "auto_merge_medium"
+	| "approve_internal"
+	| "approve_public"
+	| "reject"
+	| "withdraw"
+	| "archive"
+	| "rollback";
+export type KbSourceRef = {
+	kind: "evidence" | "url" | "raw_note" | "legacy_asset";
+	refId?: string;
+	url?: string;
+	note: string;
+};
+
+export const kbSchemaVersions = pgTable("kb_schema_versions", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	version: integer("version").notNull(),
+	directories: jsonb("directories").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	namingRules: text("naming_rules").notNull().default(""),
+	templates: jsonb("templates").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
+	linkRules: text("link_rules").notNull().default(""),
+	qualityRules: text("quality_rules").notNull().default(""),
+	createdBy: text("created_by").references(() => users.id),
+	createdAt,
+});
+
+export const kbNotes = pgTable(
+	"kb_notes",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		legacyAssetId: text("legacy_asset_id").references(() => customerKnowledgeAssets.id),
+		slug: text("slug").notNull(),
+		layer: text("layer").$type<KbLayer>().notNull(),
+		noteType: text("note_type").$type<KbNoteType>().notNull(),
+		title: text("title").notNull(),
+		status: text("status").$type<KbNoteStatus>().notNull().default("draft"),
+		usableForPublic: boolean("usable_for_public").notNull().default(false),
+		currentRevision: integer("current_revision").notNull().default(1),
+		activeRevision: integer("active_revision"),
+		activeRevisionId: text("active_revision_id"),
+		pendingRevisionId: text("pending_revision_id"),
+		validUntil: timestamp("valid_until", { withTimezone: true }),
+		createdBy: jsonb("created_by").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+		updatedAt,
+	},
+	(t) => [index("kb_notes_org_project_status_idx").on(t.organizationId, t.projectId, t.status, t.updatedAt)],
+);
+
+export const kbNoteRevisions = pgTable(
+	"kb_note_revisions",
+	{
+		id: id("id"),
+		noteId: text("note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		revision: integer("revision").notNull(),
+		parentRevision: integer("parent_revision"),
+		title: text("title").notNull(),
+		noteType: text("note_type").$type<KbNoteType>().notNull(),
+		contentMarkdown: text("content_markdown").notNull(),
+		frontmatter: jsonb("frontmatter").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		tags: jsonb("tags").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		sources: jsonb("sources").$type<KbSourceRef[]>().notNull().default(sql`'[]'::jsonb`),
+		links: jsonb("links").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		validUntil: timestamp("valid_until", { withTimezone: true }),
+		riskTier: text("risk_tier").$type<KbRiskTier>().notNull(),
+		requestedUsableForPublic: boolean("requested_usable_for_public").notNull().default(false),
+		contentHash: text("content_hash").notNull(),
+		author: jsonb("author").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [uniqueIndex("kb_note_revisions_note_rev_uq").on(t.noteId, t.revision)],
+);
+
+export const kbNoteReviews = pgTable(
+	"kb_note_reviews",
+	{
+		id: id("id"),
+		noteId: text("note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		revisionId: text("revision_id")
+			.notNull()
+			.references(() => kbNoteRevisions.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		action: text("action").$type<KbReviewAction>().notNull(),
+		usableForPublic: boolean("usable_for_public").notNull().default(false),
+		note: text("note").notNull().default(""),
+		actor: jsonb("actor").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [index("kb_note_reviews_note_idx").on(t.noteId, t.createdAt)],
+);
+
+export const kbLinks = pgTable(
+	"kb_links",
+	{
+		sourceNoteId: text("source_note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		targetSlug: text("target_slug").notNull(),
+		targetNoteId: text("target_note_id").references(() => kbNotes.id),
+		linkText: text("link_text").notNull().default(""),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		createdAt,
+	},
+	(t) => [uniqueIndex("kb_links_pk_idx").on(t.sourceNoteId, t.targetSlug)],
+);
