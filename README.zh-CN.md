@@ -197,68 +197,11 @@ corepack pnpm license-check
 
 部署、培训、维护、定制开发及赞助合作也可联系同一邮箱。服务是可选项，不是使用开源功能的前置条件；范围、周期和费用另行约定。
 
-## 🧰 更多项目
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### [HRouter Desktop](https://github.com/honestTai/HRouter-Desktop)
-**少配置，多写代码。**
-
-本地优先的桌面工作台，管理 AI 编程 Agent 的供应商、密钥、配置档与模型路由。
-
-[下载 macOS / Windows →](https://github.com/honestTai/HRouter-Desktop/releases/latest)
-
-</td>
-<td width="50%" valign="top">
-
-### [SeeHTML AI](https://github.com/honestTai/seehtml-ai)
-**一个想法 → HTML → 演示文稿或视频。**
-
-在本地工作区用 AI 创建并打磨 HTML，预览后导出 PPTX、图片或 MP4。
-
-[了解创作流程 →](https://github.com/honestTai/seehtml-ai)
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### [Rent Project](https://github.com/honestTai/rent-project)
-**从租赁订单到履约交付。**
-
-商品、订单、电子合同、分期账单与运营管理。
-
-[查看图文导览 →](https://github.com/honestTai/rent-project/blob/main/docs/SHOWCASE.md)
-
-</td>
-<td width="50%" valign="top">
-
-### [motion-library](https://github.com/honestTai/motion-library)
-**给视频开发用的动效库。**
-
-152 张配方卡、209 条样片、Remotion 源码和 agent skill。
-
-[浏览动效库 →](https://github.com/honestTai/motion-library)
-
-</td>
-</tr>
-</table>
-
-| 仓库 | 作用 | 类型 |
-| :--- | :--- | :--- |
-| [**hrouter-market-pulse**](https://github.com/honestTai/hrouter-market-pulse) | A 股、港股、美股的市场研究工作台与 Codex 插件。 | 项目 |
-| [**hrouter-canvas**](https://github.com/honestTai/hrouter-canvas) | 面向编程 Agent 的无限画布生图。 | 项目 |
-| [**tauri-markdown-reader**](https://github.com/honestTai/tauri-markdown-reader) | 阅读、搜索、编辑本地 Markdown，并导出 Word 或 PDF。 | 项目 |
-
-[全部公开仓库 →](https://github.com/honestTai)
-
 ---
 
 <div align="center">
 
-Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/) · [更多项目](https://github.com/honestTai)
+Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/)
 
 **觉得有用，欢迎 Star；有想法，欢迎到 Issues 交流。**
 

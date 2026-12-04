@@ -191,68 +191,11 @@ Project-owned code is licensed under [AGPL-3.0-only](LICENSE.md). Consult the fu
 
 Access to the official evaluation environment is arranged manually; no login address is published here. [Email honest.tai@outlook.com](mailto:honest.tai@outlook.com) with your team, intended use, and workflows to request access or discuss deployment, training, and customization.
 
-## 🧰 More from honestTai
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### [HRouter Desktop](https://github.com/honestTai/HRouter-Desktop)
-**Less configuration. More coding.**
-
-A local-first desktop workbench for AI coding agents, providers, keys, profiles, and model routes.
-
-[Download for macOS / Windows →](https://github.com/honestTai/HRouter-Desktop/releases/latest)
-
-</td>
-<td width="50%" valign="top">
-
-### [SeeHTML AI](https://github.com/honestTai/seehtml-ai)
-**An idea → HTML → a presentation or video.**
-
-Create and refine HTML with AI in a local workspace, preview the result, and export PPTX, images, or MP4.
-
-[Explore the creative workflow →](https://github.com/honestTai/seehtml-ai)
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### [Rent Project](https://github.com/honestTai/rent-project)
-**From a rental order to fulfillment.**
-
-Products, orders, electronic contracts, installment bills, and operations.
-
-[Take the visual tour →](https://github.com/honestTai/rent-project/blob/main/docs/SHOWCASE.md)
-
-</td>
-<td width="50%" valign="top">
-
-### [motion-library](https://github.com/honestTai/motion-library)
-**A motion library for video developers.**
-
-152 recipe cards, 209 sample clips, Remotion source, and an agent skill.
-
-[Browse the library →](https://github.com/honestTai/motion-library)
-
-</td>
-</tr>
-</table>
-
-| Repository | What it does | Type |
-| :--- | :--- | :--- |
-| [**hrouter-market-pulse**](https://github.com/honestTai/hrouter-market-pulse) | A market research workbench and Codex plugin for A-share, HK, and US markets. | Project |
-| [**hrouter-canvas**](https://github.com/honestTai/hrouter-canvas) | Infinite-canvas image generation for coding agents. | Project |
-| [**tauri-markdown-reader**](https://github.com/honestTai/tauri-markdown-reader) | Read, search, edit, and export local Markdown to Word or PDF. | Project |
-
-[All public repositories →](https://github.com/honestTai)
-
 ---
 
 <div align="center">
 
-Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/) · [More projects](https://github.com/honestTai)
+Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/)
 
 **Star the project if it helps, and share your ideas in Issues.**
 
