@@ -5,24 +5,24 @@
   <img src="docs/assets/hero.zh-CN-light.svg" alt="ZZ Geo">
 </picture>
 
-### 给品牌团队用的 GEO 证据工作台
+### 给品牌团队与 GEO 机构用的证据工作台 & 多 Agent 协作平台
 
-**品牌有没有出现在 AI 回答里？先采样留证，再整改，最后同配置复测。**
+**品牌有没有出现在 AI 回答里？先采样留证，用受控多 Agent 与结构化知识库协作整改，再同配置复测。**
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](LICENSE.md)
 [![Node](https://img.shields.io/badge/Node.js-24-339933?style=flat-square)](#本地源码开发)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square)](#本地源码开发)
 [![搜索供应商](https://img.shields.io/badge/%E6%90%9C%E7%B4%A2%E4%BE%9B%E5%BA%94%E5%95%86-5-orange?style=flat-square)](docs/search-provider-adapters.md)
-[![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-21%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
+[![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-27%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
 [![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E8%87%AA%E8%A1%8C%E9%83%A8%E7%BD%B2-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
-**[快速开始](#-快速开始) · [核心能力](#-核心能力) · [开发文档](#-开发文档)**
+**[快速开始](#-快速开始) · [核心能力](#-核心能力) · [多 Agent 平台](#-多-agent-协作平台) · [开发文档](#-开发文档)**
 
 [English](README.md) · **简体中文**
 
 </div>
 
-> 数据来自供应商联网 API，**不等同于消费端 App 的实际回答**。同配置复测用于比较，**不单独证明整改效果**，不保证收录或排名。
+> 云端采样来自供应商联网 API，**不等同于消费端 App 的实际回答**；本机浏览器采样采用独立口径（`geo.browser-capture.v1`），**永不混入正式 API 基线**。同配置复测用于配对比较，**不单独证明因果效果**，不保证收录或排名。
 
 ## ❤️ 赞助商
 
@@ -53,28 +53,43 @@ flowchart LR
 
 ## 🖼️ 界面预览
 
-| AI 工作台 | 整改中心 |
+| AI 工作台 | Agent 总控台 |
 | :--- | :--- |
-| ![AI 工作台](landing/help/assets/current/workbench.jpg) | ![整改中心](landing/help/assets/current/remediation.jpg) |
-| **官网审计** | **优化文章** |
-| ![官网审计](landing/help/assets/current/audit.jpg) | ![优化文章](landing/help/assets/current/articles.jpg) |
+| ![AI 工作台](landing/help/assets/current/workbench.jpg) | ![Agent 总控台](landing/help/assets/current/agent-platform.jpg) |
+| **结构化知识库 Vault** | **整改中心** |
+| ![结构化知识库 Vault](landing/help/assets/current/agent-vault.jpg) | ![整改中心](landing/help/assets/current/remediation.jpg) |
 
-图片来自 2026-09-09 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。更多页面见[图文操作手册](docs/user-guide.md)。
+图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 27 章页面说明见[图文操作手册](docs/user-guide.md)。
 
 ## 🧩 核心能力
 
 | 能力 | 工作方式 |
 | :--- | :--- |
-| 客户与问题研究 | 管理客户、竞品、品牌别名和问题候选，成员确认正式监测范围 |
-| 多平台采样 | DeepSeek、Kimi、豆包火山方舟、通义千问 DashScope、元宝搜索源 + 混元合成 |
-| 证据与指标 | 回答原文留档，区分搜索来源和最终引用，解释提及、明确推荐及有效分母 |
-| 官网审计与整改 | 保留网页源文件、截图和审计证据，生成可定位、可分配、可验收的任务 |
-| Agent 工作台 | 自然语言组织工作，执行项目范围内的受控工具，结构化草稿按要求人工审批 |
-| 内容运营 | 客户知识修订、文章版本、内容审核、质检门禁和人工发布回执 |
-| 复测与报告 | 复用完整基线配置，冻结报告快照并生成在线报告、PDF 和 Word |
-| 团队协作 | 机构、角色和客户范围授权，保留审计与运行日志 |
+| 客户与问题研究 | 管理客户、竞品（支持后台自动联网核实）、品牌别名和问题候选，成员确认正式监测范围 |
+| 多平台 V2 采样 | DeepSeek、Kimi、豆包火山方舟、通义千问 DashScope、元宝搜索源 + 混元合成，原子冻结 V2 契约 |
+| 证据与语义指标 | 回答原文只追加留档，区分浏览来源与最终引用（`isCitation=true`），支持语义人工审核与按需全文解读 |
+| 官网审计与整改 | 保留网页源文件、受控截图和审计报告，强制执行技术审计重跑与客户官网抓取双轨验收 |
+| AI 工作台与桌面端 | 自然语言组织全流程，Tauri 桌面端 WebView 本地运行 `pi-agent-core` 流式交互，工具经服务端受控 RPC 鉴权 |
+| 内容运营与发布 | 客户知识不可变修订、自适应文章版本、独立内容审核与质量门禁、人工发布工单与回执复核 |
+| 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault、独立浏览器采样、评论回复闭环与发布后自动复测 |
+| 复测与报告交付 | 逐字段复用完整基线配置，冻结报告快照并导出在线报告、中文 PDF、Word 与业务归因对照 |
+| 团队协作与 RBAC V2 | 数据库驱动统一授权内核，支持机构权限上限、自定义角色、客户范围、业务审计与独立结构化运行日志 |
 
 元宝渠道采用“元宝搜索源 + 混元合成”。同配置复测减少条件差异，但不能单独证明整改的因果效果。
+
+## 🤖 多 Agent 协作平台
+
+ZZ Geo 已完整实现按机构隔离的多 Agent 协作平台（P0–P6），与现有 RBAC V2、证据不可变边界和人工审批门禁深度融合：
+
+- **Agent 无关接入**：通过 **ACP（stdio JSON-RPC）** 或 **`cli-exec`** 接入 Claude Code、Codex CLI、DeepSeek Harness 或自研 CLI Agent；平台不替 Agent 选模型，自报模型与用量均标注未验证。
+- **本地 Runner、T2 隔离与受控 MCP 网关**：`@geo/runner` 本机出站长轮询接单，为 T2 任务提供 `0700` 独立目录、宿主密钥剥离及沙箱隔离，仅经本机回环 MCP 代理开放按任务能力最小权限绑定的工具，支持 `(run_id, tool_call_id)` 幂等与预算熔断。
+- **Obsidian 式三层知识库 Vault**：服务端 PostgreSQL 为唯一事实源，分 `raw`（只追加原始层）、`wiki`（双链图谱、中英文 GIN 全文检索、三档风险自动/人工审批、一键回滚与失效联动）和 `schema`（仅人工可改），并可同步为本地 `0444` 只读 Obsidian Markdown 镜像。
+- **MCP 驱动的 P4–P6 闭环与轻量化可视面板**：
+  - **P4 独立浏览器采样（`geo.browser-capture.v1`）**：Agent 通过受控 MCP 配置本机回环 CDP / WebBridge、执行本机无状态运行探针与 `dryRun` 预检，禁传 Cookie/密码、遇验证码诚实停机，绝不混入正式 API 指标。
+  - **P5 读者评论闭环**：订阅 GitHub Issues / 公众号 / X / 站内评论，敏感评论自动转人工，技术回复草稿强校验已批公开知识引用与禁因果承诺，须经人工审批后登记回执并自动向 Vault 沉淀 `answered_question` 笔记。
+  - **P6 发布后自动复测**：发布工单人工复核为 `verified` 自动发出 `publication.verified` 事件，强制校验回执属于客户官网域名并复用原基线完整 `config` 创建 `retest`，输出带非因果声明的配对观测区间。
+
+完整架构与实现清单见 [多 Agent 协作平台设计文档](docs/multi-agent-platform-design.md) 与 [操作手册第 16–21 章](docs/user-guide.md)。
 
 ## 🚀 快速开始
 
@@ -115,16 +130,37 @@ corepack pnpm geo setup
 corepack pnpm geo start
 ```
 
-开发工作台默认在本机 3000 端口，启动命令会打印地址。启动前确认没有指向既有外部数据库的 `DATABASE_URL`；首次使用请保持未设置，使用新建 PGlite。**不要每次重启重新生成主密钥**，否则无法解密已保存的供应商凭据。原生 Windows 下进程调用兼容性有限，建议使用 WSL。
+开发工作台默认在本机 3000 端口（`http://127.0.0.1:3000/app/`），API 在 3010 端口，日志服务在 3020 端口。启动前确认没有指向既有外部数据库的 `DATABASE_URL`；首次使用请保持未设置，使用新建 PGlite。**不要每次重启重新生成主密钥**，否则无法解密已保存的供应商凭据。原生 Windows 下进程调用兼容性有限，建议使用 WSL。
+
+### 启动本地 Runner 与编译 macOS 桌面客户端
+
+- **挂载本地 Runner 执行节点**（先在「Agent 总控台 → Agent 与本地 Runner」签发令牌）：
+
+```bash
+GEO_API_URL="http://127.0.0.1:3010" \
+GEO_RUNNER_TOKEN="<你的Runner令牌>" \
+GEO_VAULT_MIRROR_DIR="$HOME/zzgeo-vault-mirror" \
+corepack pnpm --filter @geo/runner start
+```
+
+- **编译直连本机后端的 macOS 桌面应用（`ZZ Geo.app`）**：
+
+```bash
+GEO_DESKTOP_SERVER_ORIGIN="http://127.0.0.1:3010" \
+corepack pnpm --filter @geo/desktop exec tauri build --bundles app -c '{"bundle":{"createUpdaterArtifacts":false}}'
+```
 
 服务器部署、备份、更新与回滚见[部署文档](docs/deployment.md)。
 
 ## 📚 开发文档
 
-- **[操作手册](docs/user-guide.md)**：21 个章节、20 张实际界面截图。
+- **[操作手册](docs/user-guide.md)**：全新重写 **27 个章节、26 张实际界面截图**（同源生成在线帮助中心与 A4 PDF）。
+- **[多 Agent 协作平台设计](docs/multi-agent-platform-design.md)**：P0–P6 完整蓝图、ACP/MCP 网关、T2 隔离、知识库 Vault、浏览器采样、评论与自动复测闭环。
 - **[架构与数据边界](docs/architecture.md)**：服务分工、证据与授权边界。
+- **[能力矩阵](docs/capability-matrix.md)**：全模块已实现能力与证据边界总览。
 - **[指标口径](docs/visibility-measurement-v2.md)**：分母、汇总和比较条件。
 - **[供应商适配](docs/search-provider-adapters.md)**：API 与采集协议。
+- **[授权内核 V2](docs/rbac-v2.md)** · **[内容运营](docs/content-operations.md)**：权限模型、知识版本与人工发布门禁。
 - **[部署](docs/deployment.md) · [运维](docs/operations.md)**：服务器安装、恢复与排障。
 - **[贡献指南](CONTRIBUTING.md)**：贡献与验证要求。
 

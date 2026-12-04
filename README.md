@@ -5,24 +5,24 @@
   <img src="docs/assets/hero-light.svg" alt="ZZ Geo">
 </picture>
 
-### An evidence-led GEO workspace for brand teams
+### An evidence-led GEO workspace & multi-agent collaboration platform for brand teams
 
-**Is your brand showing up in AI answers? Sample, keep the evidence, fix the gaps, then retest under matched conditions.**
+**Is your brand showing up in AI answers? Sample, keep the evidence, coordinate pluggable CLI agents with human gates, fix the gaps, then retest under matched conditions.**
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](LICENSE.md)
 [![Node](https://img.shields.io/badge/Node.js-24-339933?style=flat-square)](#local-source-development)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square)](#local-source-development)
 [![Providers](https://img.shields.io/badge/search%20providers-5-orange?style=flat-square)](docs/search-provider-adapters.md)
-[![Docs](https://img.shields.io/badge/user%20guide-21%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
+[![Docs](https://img.shields.io/badge/user%20guide-27%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
 [![Self-hosted](https://img.shields.io/badge/deploy-Docker%20%C2%B7%20self--hosted-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
-**[Quick start](#-quick-start) · [Capabilities](#-capabilities) · [Docs](#-documentation)**
+**[Quick start](#-quick-start) · [Capabilities](#-capabilities) · [Multi-Agent Platform](#-multi-agent-collaboration-platform) · [Docs](#-documentation)**
 
 **English** · [简体中文](README.zh-CN.md)
 
 </div>
 
-> Sampling uses provider APIs, **not consumer-app answers**. Matched retests support comparison, **not causal proof**. No guarantee of inclusion or ranking is made.
+> Cloud sampling uses official provider web-search APIs, **not consumer-app answers**; local browser capture uses an isolated contract (`geo.browser-capture.v1`) and **never mixes into official API baselines**. Matched retests support paired comparison, **not causal proof**. No guarantee of inclusion or ranking is made.
 
 ## ❤️ Sponsor
 
@@ -53,28 +53,43 @@ flowchart LR
 
 ## 🖼️ Interface preview
 
-| AI workbench | Remediation center |
+| AI workbench | Agent control center |
 | :--- | :--- |
-| ![AI workbench](landing/help/assets/current/workbench.jpg) | ![Remediation center](landing/help/assets/current/remediation.jpg) |
-| **Website audit** | **Article improvements** |
-| ![Website audit](landing/help/assets/current/audit.jpg) | ![Article improvements](landing/help/assets/current/articles.jpg) |
+| ![AI workbench](landing/help/assets/current/workbench.jpg) | ![Agent control center](landing/help/assets/current/agent-platform.jpg) |
+| **Knowledge Vault** | **Remediation center** |
+| ![Knowledge Vault](landing/help/assets/current/agent-vault.jpg) | ![Remediation center](landing/help/assets/current/remediation.jpg) |
 
-Screenshots show the actual interface as of September 9, 2026, with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [illustrated user guide](docs/user-guide.md).
+Screenshots show the actual interface (updated December 4, 2026), with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [27-chapter illustrated user guide](docs/user-guide.md).
 
 ## 🧩 Capabilities
 
 | Area | How it works |
 | :--- | :--- |
-| Client and question research | Manage clients, competitors, brand aliases, and candidate questions; members confirm the monitoring scope |
-| Multi-provider sampling | DeepSeek, Kimi, Doubao / Volcengine Ark, Qwen DashScope, and Yuanbao search sources with Hunyuan synthesis |
-| Evidence and metrics | Preserve original answers, distinguish search sources from final citations, and explain mentions, explicit recommendations, and valid denominators |
-| Website audits and remediation | Retain page sources, screenshots, and evidence; create traceable, assignable tasks with acceptance criteria |
-| Agent workbench | Organize work in natural language with project-scoped controlled tools and human approval of structured drafts where required |
-| Content operations | Maintain knowledge revisions, article versions, review, quality gates, and manual publication receipts |
-| Retesting and reports | Reuse the full baseline configuration; freeze report snapshots and generate online reports, PDF, and Word |
-| Team collaboration | Organization, role, and client-scoped access with audit and execution logs |
+| Client and question research | Manage clients, competitors (with background web verification), brand aliases, and candidate questions; members confirm the monitoring scope |
+| Multi-provider V2 sampling | DeepSeek, Kimi, Doubao / Volcengine Ark, Qwen DashScope, and Yuanbao search sources with Hunyuan synthesis under frozen V2 contracts |
+| Evidence and metrics | Preserve immutable original answers, distinguish browsed sources from final citations (`isCitation=true`), support semantic review and on-demand full-answer analysis |
+| Website audits and remediation | Retain page sources, controlled screenshots, and audit reports; enforce dual-track acceptance (audit rerun / customer-domain crawl) |
+| AI workbench & Desktop runtime | Natural-language workflows with local Tauri WebView `pi-agent-core` streaming, project-scoped controlled tools, and human approval gates |
+| Content operations | Maintain immutable customer knowledge revisions, adaptive article versions, independent editorial & quality review, and manual publication receipts |
+| Multi-Agent Collaboration Platform (P1–P6) | Pluggable CLI agents (ACP / `cli-exec` / builtin), local Runner (`@geo/runner`) with T2 isolation, Master Mission plan confirmation, Obsidian-style 3-layer Knowledge Vault, isolated browser capture (`geo.browser-capture.v1`), comment reply workflow with Vault precipitation, and verified-receipt auto-retest |
+| Retesting and reports | Reuse the exact frozen baseline configuration; freeze report snapshots and export online reports, Chinese PDF, Word, and attribution comparisons |
+| Team collaboration & RBAC V2 | Database-driven authorization kernel with organization caps, custom roles, client scopes, audit logs, and dedicated structured Log Service |
 
 The Yuanbao channel combines Yuanbao search sources with Hunyuan synthesis. Reusing sampling configuration reduces condition differences; it does not independently establish the causal effect of content changes.
+
+## 🤖 Multi-Agent Collaboration Platform
+
+ZZ Geo includes a complete organization-scoped multi-agent orchestration layer (P0–P6) built directly on the database queue and RBAC V2 kernel:
+
+- **Agent-agnostic CLI integration**: Connect Claude Code, Codex CLI, DeepSeek Harness, or custom CLI agents via **ACP (stdio JSON-RPC)** or **`cli-exec`**. The platform never selects models for agents—each agent uses its own model and self-reports metadata.
+- **Controlled MCP Gateway & T2 Isolation**: Local `@geo/runner` nodes long-poll outbound over HTTPS, isolate T2 processes (`0700` workdir, stripped host secrets, optional OS user / macOS Seatbelt sandbox), and expose only capability-scoped MCP tools with `(run_id, tool_call_id)` idempotency and per-task circuit-breaker budgets.
+- **Obsidian-Style Knowledge Vault**: Server PostgreSQL is the single source of truth across `raw` (append-only), `wiki` (versioned with backlinks, GIN FTS, 3-tier risk approval, one-click rollback, and stale-citation invalidation), and `schema` (human-only), synced locally as a `0444` read-only Obsidian Markdown mirror.
+- **MCP-Driven P4–P6 Closed Loops**:
+  - **P4 Isolated Browser Capture** (`geo.browser-capture.v1`): Local loopback-only CDP/WebBridge configuration, stateless health probe, `dryRun` precheck, daily caps, zero credential uploads, honest `captcha_required` stops, strictly separated from API metrics.
+  - **P5 Comment Reply Closed Loop**: Source sync (`github_issues` / `wechat_official` / `x_replies` / `site_comments`), sensitive auto-escalation, verified public citation & anti-causal draft checks, mandatory human approval gates, and automatic `answered_question` precipitation into Vault on receipt.
+  - **P6 Auto-Verification**: Verified publication orders emit `publication.verified`, validate customer-domain URLs, trigger exact-config `retest` batches, and track paired `measurement_drift_observations` with mandatory non-causal disclosure.
+
+See [Multi-Agent Platform Design](docs/multi-agent-platform-design.md) and chapters 16–21 of the [User Guide](docs/user-guide.md).
 
 ## 🚀 Quick start
 
@@ -115,7 +130,25 @@ corepack pnpm geo setup
 corepack pnpm geo start
 ```
 
-Startup prints the local workbench address on port 3000. Make sure `DATABASE_URL` does not point to an existing external database; for first-time use, leave it unset and use a new PGlite database. **Do not regenerate the master key on every restart**: saved provider credentials would become unreadable. Native Windows process invocation has limitations; WSL is recommended.
+Startup prints the local workbench address on port 3000 (`http://127.0.0.1:3000/app/`), API on port 3010, and Log Service on port 3020. Make sure `DATABASE_URL` does not point to an existing external database; for first-time use, leave it unset and use a new PGlite database. **Do not regenerate the master key on every restart**: saved provider credentials would become unreadable. Native Windows process invocation has limitations; WSL is recommended.
+
+### Local Runner & macOS Desktop Client
+
+- **Start a local Runner node** (after issuing a runner token in **Agent Control Center → Agents & Runners**):
+
+```bash
+GEO_API_URL="http://127.0.0.1:3010" \
+GEO_RUNNER_TOKEN="<your-runner-token>" \
+GEO_VAULT_MIRROR_DIR="$HOME/zzgeo-vault-mirror" \
+corepack pnpm --filter @geo/runner start
+```
+
+- **Build local macOS Desktop App (`ZZ Geo.app`)** pointing to your local backend:
+
+```bash
+GEO_DESKTOP_SERVER_ORIGIN="http://127.0.0.1:3010" \
+corepack pnpm --filter @geo/desktop exec tauri build --bundles app -c '{"bundle":{"createUpdaterArtifacts":false}}'
+```
 
 See [deployment](docs/deployment.md) for server installation, backups, updates, and rollback.
 
@@ -123,10 +156,13 @@ See [deployment](docs/deployment.md) for server installation, backups, updates, 
 
 Detailed guides are primarily in Chinese; use the language switch for the original project introduction.
 
-- **[User guide](docs/user-guide.md)**: 21 chapters and 20 actual interface screenshots.
+- **[User guide](docs/user-guide.md)**: completely rewritten **27 chapters** and **26 actual interface screenshots** (also generated into `landing/help/index.html` and A4 PDF).
+- **[Multi-Agent Platform Design](docs/multi-agent-platform-design.md)**: full P0–P6 blueprint, ACP/MCP gateway, T2 isolation, Vault, browser capture, comment loop, and auto-verification.
 - **[Architecture](docs/architecture.md)**: services, evidence, and data boundaries.
+- **[Capability matrix](docs/capability-matrix.md)**: implemented module inventory and verification boundaries.
 - **[Measurement definitions](docs/visibility-measurement-v2.md)**: denominators, aggregation, and comparison conditions.
 - **[Provider adapters](docs/search-provider-adapters.md)**: API and collection contracts.
+- **[RBAC V2](docs/rbac-v2.md)** · **[Content operations](docs/content-operations.md)**: authorization kernel, knowledge governance, and manual publication gates.
 - **[Deployment](docs/deployment.md) · [Operations](docs/operations.md)**: installation, recovery, troubleshooting.
 - **[Contributing](CONTRIBUTING.md)**: contribution and verification requirements.
 

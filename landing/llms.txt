@@ -1,14 +1,15 @@
 # ZZ Geo
 
-> 开源 AI 搜索监测与内容运营工作台，AGPL-3.0-only，支持自行部署与依协议商用。
+> 开源 AI 搜索监测、内容运营与多 Agent 协作工作台，AGPL-3.0-only，支持自行部署、桌面客户端运行与依协议商用。
 
-采样来自供应商联网 API，不等同于消费端 App 回答。元宝渠道为“元宝搜索源 + 混元合成”。官网 Demo 是隔离模拟环境；不保证排名、收录或收益。
+采样来自供应商联网 API，不等同于消费端 App 回答；本机浏览器采样采用独立口径（geo.browser-capture.v1）且永不混入正式 API 指标。元宝渠道为“元宝搜索源 + 混元合成”。官网 Demo 是隔离模拟环境；不保证排名、收录或收益，不宣称因果。
 
 ## 产品与使用
 
-- [产品说明](https://www.honesttai.com/index.md): 能力、使用成本、许可和体验申请。
-- [操作手册](https://www.honesttai.com/help/index.md): 建档、监测、证据、整改、文章、发布与报告流程。
+- [产品说明](https://www.honesttai.com/index.md): 核心能力、多 Agent 协作架构、使用成本、许可和体验申请。
+- [操作手册](https://www.honesttai.com/help/index.md): 共 27 章，覆盖建档、监测、证据、整改、文章、发布、报告与多 Agent 平台全流程。
 - [Docker 一键启动](https://github.com/honestTai/geo-console/blob/main/docs/docker-quickstart.md): 环境要求、随机密钥、启动与停止。
+- [多 Agent 平台设计](https://github.com/honestTai/geo-console/blob/main/docs/multi-agent-platform-design.md): ACP / MCP 网关、本地 Runner、Vault、独立浏览器采样、评论与自动复测闭环。
 - [完整说明](https://www.honesttai.com/llms-full.txt): 产品和操作手册的合并文本。
 
 ## 源码与许可

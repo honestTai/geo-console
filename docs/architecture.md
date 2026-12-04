@@ -8,7 +8,7 @@ v0.1.0 源码与版本下载统一到 GitHub。Login/AccountControl 指向对应
 
 2026-09-09 官网交互更新：独立 React Demo 复用 AppShell、Page 与主题，通过独立 Vite 构建输出，不进入正式应用入口。所有菜单只操作内存模拟记录，不调用数据库、Provider 或业务 API。iframe opaque origin + CSP connect-src none，静态 interactive 路径允许 CORS 载入资源；无新增业务授权。客户自行部署使用独立 Docker quickstart Compose，详见 `docs/docker-quickstart.md`。
 
-完整开源发行（2026-09-09）：项目自有代码采用 AGPL-3.0-only，所有 Web/API/Worker/package/桌面源码与 migration 同时开放。`scripts/export-source.mjs` 导出干净完整源码，`package-source.py` 生成带哈希的 ZIP，随官网 `/source/` 提供，Login/AccountControl 可获取本版本源码。官网与帮助不公开体验地址，采用邮件申请账号。`public-guide-data.mjs` 是新版 21 章帮助内容源，生成 HTML/Markdown 并以同一 HTML 渲染 PDF，20 张截图位于 `landing/help/assets/current/`。业务接口、队列和证据语义未变，见 `docs/public-distribution.md`。
+完整开源发行（2026-09-09 起，2026-12-04 更新帮助手册）：项目自有代码采用 AGPL-3.0-only，所有 Web/API/Worker/Runner/package/桌面源码与 migration 同时开放。`scripts/export-source.mjs` 导出干净完整源码，`package-source.py` 生成带哈希的 ZIP，随官网 `/source/` 提供，Login/AccountControl 可获取本版本源码。官网与帮助不公开体验地址，采用邮件申请账号。`public-guide-data.mjs` 是当前 27 章帮助内容源，生成 HTML/Markdown 并以同一 HTML 渲染 PDF，26 张脱敏截图位于 `landing/help/assets/current/`。业务接口、队列和证据语义见 `docs/public-distribution.md`。
 
 前端等待展示由 `ui/BrandLoading` 与 ThemeProvider 的 antd 配置统一：完整品牌字标覆盖应用和内容占位，紧凑 Z 标记覆盖 Spin/Table/Button/Select。Page 延迟与数据挂载保持，业务任务的实际进度/失败/权限仍由原服务和视图负责，未改变 API、队列或数据库契约。交互与无障碍规范见 `docs/ui-refinement.md`。
 

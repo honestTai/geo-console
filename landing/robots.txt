@@ -8,6 +8,6 @@ Allow: /site.css$
 Allow: /index.md$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
-Allow: /sitemap.xml$
+Allow: /sitemap.xml
 
 Sitemap: https://www.honesttai.com/sitemap.xml
