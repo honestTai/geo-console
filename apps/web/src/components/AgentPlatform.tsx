@@ -23,6 +23,14 @@ import { usePaginated } from "../hooks/usePagination";
 import type { Paginated, Project } from "../types";
 import { Empty, FilterBar, IdChip, KpiCard, KpiGrid, Pagination, SectionTitle, shortDate } from "../ui/primitives";
 import {
+	AutoVerificationTab,
+	BrowserCaptureTab,
+	CommentsWorkflowTab,
+	type PlatformBrowserCaptureRow,
+	type PlatformCommentThreadRow,
+	type VerificationStatusView,
+} from "./AgentPlatformExtensions";
+import {
 	artifactKindLabels,
 	BusinessGatesSection,
 	formatIsolationSummary,
@@ -39,7 +47,15 @@ import { type PlatformVaultNoteRow, VaultTab } from "./AgentPlatformVault";
 import { Page } from "./Page";
 import "./AgentPlatform.css";
 
-export type { PlatformDecisionRow, PlatformGateRow, PlatformMissionRow, PlatformVaultNoteRow };
+export type {
+	PlatformBrowserCaptureRow,
+	PlatformCommentThreadRow,
+	PlatformDecisionRow,
+	PlatformGateRow,
+	PlatformMissionRow,
+	PlatformVaultNoteRow,
+	VerificationStatusView,
+};
 
 export type PlatformOverview = {
 	masterAgentId: string | null;
@@ -55,6 +71,9 @@ export type PlatformOverview = {
 		activeMissions?: number;
 		vaultNotes?: number;
 		pendingVaultRevisions?: number;
+		browserCaptures?: number;
+		openComments?: number;
+		activeVerifications?: number;
 		pendingTasks: number;
 		leasedTasks: number;
 		completedTasks: number;
@@ -1612,14 +1631,27 @@ function RoutingRulesTab({ project, onChanged }: { project?: Project | null; onC
 	);
 }
 
+export type AgentPlatformTabKey =
+	| "gates"
+	| "missions"
+	| "vault"
+	| "browser"
+	| "comments"
+	| "verifications"
+	| "tasks"
+	| "agents"
+	| "rules";
+
 export function AgentPlatform({
 	project,
 	initialOverview = null,
 	initialTab = "gates",
+	initialVerificationData = null,
 }: {
 	project?: Project | null;
 	initialOverview?: PlatformOverview | null;
-	initialTab?: "gates" | "missions" | "vault" | "tasks" | "agents" | "rules";
+	initialTab?: AgentPlatformTabKey;
+	initialVerificationData?: VerificationStatusView | null;
 }) {
 	const canApprove = usePermission("agent_platform.agents.approve");
 	const canDecideGate = usePermission("agent_platform.gates.decide");
@@ -1718,6 +1750,23 @@ export function AgentPlatform({
 						key: "vault",
 						label: `知识库 Vault${counts?.vaultNotes ? ` (${counts.vaultNotes})` : ""}`,
 						children: <VaultTab project={project} onChanged={loadOverview} />,
+					},
+					{
+						key: "browser",
+						label: `浏览器采样${counts?.browserCaptures ? ` (${counts.browserCaptures})` : ""}`,
+						children: <BrowserCaptureTab project={project} />,
+					},
+					{
+						key: "comments",
+						label: `读者评论闭环${counts?.openComments ? ` (${counts.openComments})` : ""}`,
+						children: <CommentsWorkflowTab project={project} onChanged={loadOverview} />,
+					},
+					{
+						key: "verifications",
+						label: `自动复测验证${counts?.activeVerifications ? ` (${counts.activeVerifications})` : ""}`,
+						children: (
+							<AutoVerificationTab project={project} initialData={initialVerificationData} onChanged={loadOverview} />
+						),
 					},
 					{
 						key: "tasks",

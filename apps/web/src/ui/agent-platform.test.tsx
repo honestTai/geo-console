@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessContext } from "../access";
 import {
 	AgentPlatform,
+	type AgentPlatformTabKey,
 	type PlatformAgentRow,
+	type PlatformBrowserCaptureRow,
+	type PlatformCommentThreadRow,
 	type PlatformDecisionRow,
 	type PlatformGateRow,
 	type PlatformMissionRow,
 	type PlatformOverview,
 	type PlatformVaultNoteRow,
+	type VerificationStatusView,
 } from "../components/AgentPlatform";
 import { formatIsolationSummary, formatTaskBudgetSummary } from "../components/AgentPlatformMissions";
 import { managementViews, type UserIdentity } from "../types";
@@ -21,19 +25,24 @@ const mockState = vi.hoisted(() => ({
 	decisions: [] as PlatformDecisionRow[],
 	missions: [] as PlatformMissionRow[],
 	vaultNotes: [] as PlatformVaultNoteRow[],
+	browserCaptures: [] as PlatformBrowserCaptureRow[],
+	commentThreads: [] as PlatformCommentThreadRow[],
 }));
 
 vi.mock("../hooks/usePagination", () => ({
 	usePaginated: (fetcher: (...args: unknown[]) => unknown) => {
 		const src = String(fetcher);
-		let items: unknown[] = [];
-		if (!mockState.error) {
-			if (src.includes("/api/agent-platform/agents")) items = mockState.pendingItems;
-			else if (src.includes("/api/agent-platform/gates")) items = mockState.pendingGates;
-			else if (src.includes("/api/agent-platform/decisions")) items = mockState.decisions;
-			else if (src.includes("/api/agent-platform/missions")) items = mockState.missions;
-			else if (src.includes("/api/agent-platform/vault/notes")) items = mockState.vaultNotes;
-		}
+		const routes: Array<[string, unknown[]]> = [
+			["/api/agent-platform/agents", mockState.pendingItems],
+			["/api/agent-platform/gates", mockState.pendingGates],
+			["/api/agent-platform/decisions", mockState.decisions],
+			["/api/agent-platform/missions", mockState.missions],
+			["/api/agent-platform/vault/notes", mockState.vaultNotes],
+			["/api/agent-platform/browser/captures", mockState.browserCaptures],
+			["/api/agent-platform/comments/threads", mockState.commentThreads],
+		];
+		const matched = mockState.error ? undefined : routes.find(([key]) => src.includes(key));
+		const items = matched ? matched[1] : [];
 		return {
 			items,
 			page: 1,
@@ -73,11 +82,16 @@ const sampleOverview: PlatformOverview = {
 function renderConsole(
 	permissions: string[],
 	overview: PlatformOverview | null = sampleOverview,
-	initialTab: "gates" | "missions" | "vault" | "tasks" | "agents" | "rules" = "gates",
+	initialTab: AgentPlatformTabKey = "gates",
+	initialVerificationData: VerificationStatusView | null = null,
 ) {
 	return renderToStaticMarkup(
 		<AccessContext.Provider value={{ permissions, isSuperAdmin: false } as UserIdentity}>
-			<AgentPlatform initialOverview={overview} initialTab={initialTab} />
+			<AgentPlatform
+				initialOverview={overview}
+				initialTab={initialTab}
+				initialVerificationData={initialVerificationData}
+			/>
 		</AccessContext.Provider>,
 	);
 }
@@ -89,6 +103,8 @@ beforeEach(() => {
 	mockState.decisions = [];
 	mockState.missions = [];
 	mockState.vaultNotes = [];
+	mockState.browserCaptures = [];
+	mockState.commentThreads = [];
 });
 
 describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
@@ -273,5 +289,129 @@ describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
 
 		const managerHtml = renderConsole(["page.agent_platform", "agent_platform.vault.manage"], sampleOverview, "vault");
 		expect(managerHtml).toContain("新建 Vault 笔记");
+	});
+
+	it("P4 浏览器采样标签页明确披露独立口径 geo.browser-capture.v1 且中文展示验证码诚实停机状态", () => {
+		mockState.browserCaptures = [
+			{
+				id: "66666666-7777-8888-9999-000000000001",
+				project_id: "p1",
+				project_name: "云原生观测客户",
+				contract_version: "geo.browser-capture.v1",
+				platform: "kimi",
+				query_text: "高并发追踪采样率如何配置？",
+				account_category: "anonymous",
+				status: "failed",
+				failure_code: "captcha_required",
+				answer_text: "",
+				visible_sources: [],
+				dom_summary_hash: "sha256:cap002",
+				dry_run: false,
+				captured_at: "2026-12-04T01:00:00.000Z",
+			},
+		];
+
+		const html = renderConsole(["page.agent_platform"], sampleOverview, "browser");
+		expect(html).toContain("geo.browser-capture.v1");
+		expect(html).toContain("绝不混入正式可见度指标");
+		expect(html).toContain("遇到验证码停止（禁绕过）");
+		expect(html).not.toContain("captcha_required");
+	});
+
+	it("P5 读者评论闭环标签页以中文展示渠道、分类与待审状态", () => {
+		mockState.commentThreads = [
+			{
+				id: "77777777-8888-9999-0000-111111111111",
+				project_id: "p1",
+				project_name: "云原生观测客户",
+				source_kind: "github_issues",
+				external_thread_id: "issue-100",
+				title: "请问支持错误链路尾部采样吗？",
+				thread_url: "https://github.com/acme/obs/issues/100",
+				classification: "question",
+				status: "awaiting_approval",
+				message_count: 2,
+				last_message_at: "2026-12-04T02:00:00.000Z",
+			},
+		];
+
+		const html = renderConsole(["page.agent_platform"], sampleOverview, "comments");
+		expect(html).toContain("请问支持错误链路尾部采样吗？");
+		expect(html).toContain("GitHub Issues / Discussions");
+		expect(html).toContain("技术提问");
+		expect(html).toContain("待人工门禁审批");
+		expect(html).not.toContain("awaiting_approval");
+	});
+
+	it("P6 自动复测验证标签页强披露非因果声明，且触发同配置复测按钮受 agent_platform.verify.manage 门控", () => {
+		const verifyData: VerificationStatusView = {
+			policy: {
+				id: "pol-1",
+				auto_trigger_on_verified_receipt: true,
+				observation_window_hours: 24,
+				publish_automation_level: "L0",
+				updated_at: "2026-12-04T02:00:00.000Z",
+			},
+			pendingVerifiedOrders: [
+				{
+					order_id: "ord-1",
+					project_id: "p1",
+					project_name: "云原生观测客户",
+					article_id: "art-1",
+					article_version: 1,
+					article_title: "云原生尾部采样实践指南",
+					baseline_batch_id: "88888888-9999-0000-1111-222222222222",
+					completed_at: "2026-12-04T02:10:00.000Z",
+				},
+			],
+			verifications: [
+				{
+					id: "99999999-0000-1111-2222-333333333333",
+					project_id: "p1",
+					project_name: "云原生观测客户",
+					publication_order_id: "ord-0",
+					article_id: "art-0",
+					article_version: 1,
+					baseline_batch_id: "88888888-9999-0000-1111-222222222222",
+					retest_batch_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+					url_domain_verified: true,
+					content_match_verified: true,
+					status: "completed",
+					window_ends_at: "2026-12-04T02:00:00.000Z",
+					comparison_summary: {
+						comparable: true,
+						pairedObservations: [
+							{
+								providerId: "qwen_api",
+								metric: "brandMentionRate",
+								pairedQuestions: 8,
+								delta: 0.16,
+								ci95: [0.04, 0.28],
+								comparable: true,
+							},
+						],
+					},
+					non_causal_disclosure: "仅反映相同冻结采样配置下的配对观测变化，不构成文章发布导致模型推荐的因果证明。",
+					updated_at: "2026-12-04T03:00:00.000Z",
+				},
+			],
+			nonCausalDisclosure: "仅反映相同冻结采样配置下的配对观测变化，不构成文章发布导致模型推荐的因果证明。",
+		};
+
+		const readOnlyHtml = renderConsole(["page.agent_platform"], sampleOverview, "verifications", verifyData);
+		expect(readOnlyHtml).toContain("不构成文章发布导致模型推荐的因果证明");
+		expect(readOnlyHtml).toContain("L0 人工发布并提交回执");
+		expect(readOnlyHtml).toContain("官网域名已核验");
+		expect(readOnlyHtml).toContain("已完成配对对比");
+		expect(readOnlyHtml).toContain("+16.0%");
+		expect(readOnlyHtml).not.toContain("立即发起同配置复测");
+
+		const verifyAdminHtml = renderConsole(
+			["page.agent_platform", "agent_platform.verify.manage"],
+			sampleOverview,
+			"verifications",
+			verifyData,
+		);
+		expect(verifyAdminHtml).toContain("立即发起同配置复测");
 	});
 });
