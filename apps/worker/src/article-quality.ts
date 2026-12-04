@@ -78,7 +78,11 @@ async function articleSources(database: Database, snapshot: ArticleVersionSnapsh
 			await database.query<{ id: string; asset_id: string; revision: number; title: string; content: string }>(
 				`SELECT v.id,v.asset_id,v.revision,v.title,v.content FROM customer_knowledge_revisions v
 			 JOIN customer_knowledge_assets a ON a.id=v.asset_id AND a.project_id=v.project_id
-			 WHERE v.project_id=$1 AND v.id=ANY($2::text[]) AND a.status='approved' AND a.current_revision=v.revision AND (v.valid_until IS NULL OR v.valid_until>now())`,
+			 WHERE v.project_id=$1 AND v.id=ANY($2::text[]) AND a.status='approved' AND a.current_revision=v.revision AND (v.valid_until IS NULL OR v.valid_until>now())
+			 UNION ALL
+			 SELECT vr.id,vn.id AS asset_id,vr.revision,vr.title,vr.content_markdown AS content FROM kb_note_revisions vr
+			 JOIN kb_notes vn ON vn.id=vr.note_id AND vn.project_id=vr.project_id
+			 WHERE vr.project_id=$1 AND vr.id=ANY($2::text[]) AND vn.status='approved' AND vn.usable_for_public=true AND vn.active_revision_id=vr.id AND (vn.valid_until IS NULL OR vn.valid_until>now())`,
 				[snapshot.projectId, knowledgeRevisionIds],
 			)
 		).rows;
@@ -108,22 +112,43 @@ async function sourcesCurrent(
 ): Promise<boolean> {
 	const selected = sources.filter((source) => source.kind === "knowledge");
 	if (!selected.length) return true;
-	const rows = (
-		await database.query<{ id: string; current_revision: number; status: string; valid_until: string | null }>(
+	const assetIds = selected.map((source) => source.assetId).filter((id): id is string => Boolean(id));
+	const [legacyRows, vaultRows] = await Promise.all([
+		database.query<{ id: string; current_revision: number; status: string; valid_until: string | null }>(
 			`SELECT a.id,a.current_revision,a.status,v.valid_until FROM customer_knowledge_assets a
-		 JOIN customer_knowledge_revisions v ON v.asset_id=a.id AND v.revision=a.current_revision
-		 WHERE a.project_id=$1 AND a.id=ANY($2::text[]) ORDER BY a.id FOR SHARE OF a`,
-			[projectId, selected.map((source) => source.assetId)],
-		)
-	).rows;
-	return selected.every((source) =>
-		rows.some(
-			(row) =>
-				row.id === source.assetId &&
-				row.current_revision === source.revision &&
-				row.status === "approved" &&
-				(!row.valid_until || new Date(row.valid_until).getTime() > Date.now()),
+			 JOIN customer_knowledge_revisions v ON v.asset_id=a.id AND v.revision=a.current_revision
+			 WHERE a.project_id=$1 AND a.id=ANY($2::text[]) ORDER BY a.id FOR SHARE OF a`,
+			[projectId, assetIds],
 		),
+		database.query<{
+			id: string;
+			active_revision: number | null;
+			status: string;
+			usable_for_public: boolean;
+			valid_until: string | null;
+		}>(
+			`SELECT n.id,n.active_revision,n.status,n.usable_for_public,n.valid_until FROM kb_notes n
+			 WHERE n.project_id=$1 AND n.id=ANY($2::text[]) ORDER BY n.id FOR SHARE OF n`,
+			[projectId, assetIds],
+		),
+	]);
+	return selected.every(
+		(source) =>
+			legacyRows.rows.some(
+				(row) =>
+					row.id === source.assetId &&
+					row.current_revision === source.revision &&
+					row.status === "approved" &&
+					(!row.valid_until || new Date(row.valid_until).getTime() > Date.now()),
+			) ||
+			vaultRows.rows.some(
+				(row) =>
+					row.id === source.assetId &&
+					row.active_revision === source.revision &&
+					row.status === "approved" &&
+					row.usable_for_public &&
+					(!row.valid_until || new Date(row.valid_until).getTime() > Date.now()),
+			),
 	);
 }
 

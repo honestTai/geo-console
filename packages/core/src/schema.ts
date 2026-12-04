@@ -1687,3 +1687,708 @@ export const publicationEvents = pgTable("publication_events", {
 	receiptId: text("receipt_id").references(() => publicationReceipts.id),
 	createdAt,
 });
+
+// Multi-agent platform core (migration 0032). Organization is the only isolation boundary.
+export const agentAdapters = ["acp", "cli-exec", "builtin"] as const;
+export type AgentAdapter = (typeof agentAdapters)[number];
+export type AgentTrustTier = "T1" | "T2";
+export type AgentStatus = "pending" | "approved" | "disabled";
+export type AgentTaskStatus = "pending" | "leased" | "complete" | "failed" | "cancelled";
+export type AgentRunStatus = "running" | "complete" | "failed" | "expired";
+/** Self-reported by the agent and never verified by the platform. */
+export type DeclaredModel = { provider?: string; name?: string };
+export type AgentRoutingMatch = { source: string; types: string[]; projectId?: string };
+export type AgentRoutingTarget = { capability: string; agentId?: string; skill?: string };
+export type AgentTaskBudget = {
+	maxWallClockSeconds: number;
+	maxToolCalls: number;
+	maxOutputBytes: number;
+	maxCostMicros: number | null;
+};
+export type MissionStatus = "planning" | "awaiting_confirmation" | "running" | "completed" | "cancelled";
+export type AgentGateCategory =
+	| "external_publish"
+	| "budget_exceeded"
+	| "data_export_or_delete"
+	| "permission_or_secret"
+	| "routing_or_gate_rule"
+	| "public_knowledge";
+export type AgentGateStatus = "pending" | "approved" | "rejected";
+export type AgentTaskArtifactKind =
+	| "article_draft"
+	| "verification_summary"
+	| "reply_draft"
+	| "kb_proposal"
+	| "capture_summary"
+	| "task_note";
+export type MissionPlanStep = {
+	stepKey: string;
+	title: string;
+	capability: string;
+	skill?: string | null;
+	input?: Record<string, unknown>;
+	allowedDomains?: string[];
+};
+
+export const agents = pgTable(
+	"agents",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		name: text("name").notNull(),
+		adapter: text("adapter").$type<AgentAdapter>().notNull(),
+		command: jsonb("command").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		capabilities: jsonb("capabilities").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		declaredModel: jsonb("declared_model").$type<DeclaredModel | null>(),
+		trustTier: text("trust_tier").$type<AgentTrustTier>().notNull(),
+		status: text("status").$type<AgentStatus>().notNull().default("pending"),
+		revision: integer("revision").notNull().default(1),
+		createdBy: text("created_by").references(() => users.id),
+		approvedBy: text("approved_by").references(() => users.id),
+		approvedAt: timestamp("approved_at", { withTimezone: true }),
+		createdAt,
+		updatedAt,
+	},
+	(t) => [uniqueIndex("agents_org_name_idx").on(t.organizationId, t.name)],
+);
+export const agentVersions = pgTable(
+	"agent_versions",
+	{
+		id: id("id"),
+		agentId: text("agent_id")
+			.notNull()
+			.references(() => agents.id),
+		revision: integer("revision").notNull(),
+		snapshot: jsonb("snapshot").notNull(),
+		actor: jsonb("actor").$type<ExecutionActor>().notNull(),
+		createdAt,
+	},
+	(t) => [uniqueIndex("agent_versions_agent_revision_idx").on(t.agentId, t.revision)],
+);
+export const orgAgentSettings = pgTable("org_agent_settings", {
+	organizationId: text("organization_id")
+		.primaryKey()
+		.references(() => organizations.id),
+	masterAgentId: text("master_agent_id").references(() => agents.id),
+	updatedBy: text("updated_by").references(() => users.id),
+	updatedAt,
+});
+export const runners = pgTable(
+	"runners",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		name: text("name").notNull(),
+		tokenHash: text("token_hash").notNull().unique(),
+		agentIds: jsonb("agent_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		maxConcurrency: integer("max_concurrency").notNull().default(1),
+		status: text("status").$type<"active" | "revoked">().notNull().default("active"),
+		lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+		createdBy: text("created_by").references(() => users.id),
+		createdAt,
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	},
+	(t) => [uniqueIndex("runners_org_name_idx").on(t.organizationId, t.name)],
+);
+export const eventInbox = pgTable(
+	"event_inbox",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		source: text("source").notNull(),
+		type: text("type").notNull(),
+		subject: jsonb("subject").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		summary: text("summary").notNull().default(""),
+		link: text("link"),
+		dedupeKey: text("dedupe_key").notNull(),
+		status: text("status").$type<"new" | "routed" | "ignored" | "failed">().notNull().default("new"),
+		routeNote: text("route_note"),
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+		routedAt: timestamp("routed_at", { withTimezone: true }),
+	},
+	(t) => [uniqueIndex("event_inbox_dedupe_idx").on(t.organizationId, t.source, t.dedupeKey)],
+);
+export const routingRules = pgTable(
+	"routing_rules",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		ruleKey: text("rule_key").notNull(),
+		version: integer("version").notNull(),
+		enabled: boolean("enabled").notNull().default(true),
+		match: jsonb("match").$type<AgentRoutingMatch>().notNull(),
+		target: jsonb("target").$type<AgentRoutingTarget>().notNull(),
+		groupKey: text("group_key"),
+		parallel: integer("parallel").notNull().default(1),
+		tell: text("tell").$type<"needed" | "always" | "never">().notNull().default("needed"),
+		createdBy: text("created_by").references(() => users.id),
+		createdAt,
+	},
+	(t) => [uniqueIndex("routing_rules_key_version_idx").on(t.organizationId, t.ruleKey, t.version)],
+);
+export const agentTasks = pgTable(
+	"agent_tasks",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		missionId: text("mission_id").references((): AnyPgColumn => missions.id),
+		parentTaskId: text("parent_task_id").references((): AnyPgColumn => agentTasks.id),
+		ruleKey: text("rule_key"),
+		ruleVersion: integer("rule_version"),
+		eventIds: jsonb("event_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		capability: text("capability").notNull(),
+		skill: text("skill"),
+		agentId: text("agent_id").references(() => agents.id),
+		input: jsonb("input").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		budget: jsonb("budget")
+			.$type<AgentTaskBudget>()
+			.notNull()
+			.default(
+				sql`'{"maxWallClockSeconds":300,"maxToolCalls":16,"maxOutputBytes":262144,"maxCostMicros":null}'::jsonb`,
+			),
+		allowedDomains: jsonb("allowed_domains").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		groupKey: text("group_key"),
+		groupParallel: integer("group_parallel").notNull().default(1),
+		status: text("status").$type<AgentTaskStatus>().notNull().default("pending"),
+		attempts: integer("attempts").notNull().default(0),
+		maxAttempts: integer("max_attempts").notNull().default(2),
+		availableAt: timestamp("available_at", { withTimezone: true }).notNull().defaultNow(),
+		leaseOwner: text("lease_owner").references(() => runners.id),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		result: jsonb("result"),
+		lastError: text("last_error"),
+		createdAt,
+		updatedAt,
+		completedAt: timestamp("completed_at", { withTimezone: true }),
+	},
+	(t) => [index("agent_tasks_claim_idx").on(t.organizationId, t.status, t.availableAt, t.leaseExpiresAt)],
+);
+export const agentTaskRuns = pgTable(
+	"agent_task_runs",
+	{
+		id: id("id"),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => agentTasks.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		runnerId: text("runner_id")
+			.notNull()
+			.references(() => runners.id),
+		agentId: text("agent_id").references(() => agents.id),
+		attempt: integer("attempt").notNull(),
+		status: text("status").$type<AgentRunStatus>().notNull().default("running"),
+		toolCallsCount: integer("tool_calls_count").notNull().default(0),
+		isolationInfo: jsonb("isolation_info").$type<Record<string, unknown> | null>(),
+		output: jsonb("output"),
+		error: text("error"),
+		reportedUsage: jsonb("reported_usage").$type<Record<string, unknown> | null>(),
+		startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+		finishedAt: timestamp("finished_at", { withTimezone: true }),
+	},
+	(t) => [uniqueIndex("agent_task_runs_task_attempt_idx").on(t.taskId, t.attempt)],
+);
+export const missions = pgTable(
+	"missions",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		title: text("title").notNull(),
+		commandText: text("command_text").notNull(),
+		status: text("status").$type<MissionStatus>().notNull().default("planning"),
+		currentVersion: integer("current_version").notNull().default(0),
+		confirmedVersion: integer("confirmed_version"),
+		createdBy: text("created_by").references(() => users.id),
+		confirmedBy: text("confirmed_by").references(() => users.id),
+		confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+		createdAt,
+		updatedAt,
+	},
+	(t) => [index("missions_org_status_idx").on(t.organizationId, t.status, t.createdAt)],
+);
+export const missionVersions = pgTable(
+	"mission_versions",
+	{
+		id: id("id"),
+		missionId: text("mission_id")
+			.notNull()
+			.references(() => missions.id),
+		version: integer("version").notNull(),
+		plan: jsonb("plan").$type<MissionPlanStep[]>().notNull().default(sql`'[]'::jsonb`),
+		budget: jsonb("budget").$type<Partial<AgentTaskBudget>>().notNull().default(sql`'{}'::jsonb`),
+		proposedBy: jsonb("proposed_by").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [uniqueIndex("mission_versions_mission_ver_idx").on(t.missionId, t.version)],
+);
+export const agentGates = pgTable(
+	"agent_gates",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		missionId: text("mission_id").references(() => missions.id),
+		taskId: text("task_id").references(() => agentTasks.id),
+		runId: text("run_id").references(() => agentTaskRuns.id),
+		requestedByAgentId: text("requested_by_agent_id").references(() => agents.id),
+		category: text("category").$type<AgentGateCategory>().notNull(),
+		title: text("title").notNull(),
+		summary: text("summary").notNull().default(""),
+		payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		status: text("status").$type<AgentGateStatus>().notNull().default("pending"),
+		decidedBy: text("decided_by").references(() => users.id),
+		decisionNote: text("decision_note"),
+		decidedAt: timestamp("decided_at", { withTimezone: true }),
+		createdAt,
+	},
+	(t) => [index("agent_gates_org_status_idx").on(t.organizationId, t.status, t.createdAt)],
+);
+export const decisionRecords = pgTable(
+	"decision_records",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		gateId: text("gate_id").references(() => agentGates.id),
+		category: text("category").notNull(),
+		decision: text("decision").$type<"approved" | "rejected">().notNull(),
+		note: text("note").notNull().default(""),
+		context: jsonb("context").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		decidedBy: text("decided_by").references(() => users.id),
+		decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [index("decision_records_org_idx").on(t.organizationId, t.decidedAt)],
+);
+export const agentTaskToolCalls = pgTable(
+	"agent_task_tool_calls",
+	{
+		runId: text("run_id")
+			.notNull()
+			.references(() => agentTaskRuns.id),
+		toolCallId: text("tool_call_id").notNull(),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => agentTasks.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		toolName: text("tool_name").notNull(),
+		argsHash: text("args_hash").notNull(),
+		status: text("status").$type<"complete" | "denied">().notNull(),
+		response: jsonb("response").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [
+		uniqueIndex("agent_task_tool_calls_pk_idx").on(t.runId, t.toolCallId),
+		index("agent_task_tool_calls_task_idx").on(t.taskId, t.createdAt),
+	],
+);
+export const agentTaskArtifacts = pgTable(
+	"agent_task_artifacts",
+	{
+		id: id("id"),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => agentTasks.id),
+		runId: text("run_id")
+			.notNull()
+			.references(() => agentTaskRuns.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		agentId: text("agent_id").references(() => agents.id),
+		kind: text("kind").$type<AgentTaskArtifactKind>().notNull(),
+		title: text("title").notNull(),
+		content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+		citationRefs: jsonb("citation_refs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		createdAt,
+	},
+	(t) => [index("agent_task_artifacts_task_idx").on(t.taskId, t.createdAt)],
+);
+
+export type KbLayer = "raw" | "wiki";
+export type KbNoteType =
+	| "customer_fact"
+	| "product"
+	| "case"
+	| "faq"
+	| "decision"
+	| "answered_question"
+	| "entity"
+	| "topic"
+	| "index"
+	| "raw_source";
+export type KbNoteStatus = "draft" | "approved" | "withdrawn" | "archived";
+export type KbRiskTier = "low" | "medium" | "high";
+export type KbReviewAction =
+	| "auto_merge_low"
+	| "auto_merge_medium"
+	| "approve_internal"
+	| "approve_public"
+	| "reject"
+	| "withdraw"
+	| "archive"
+	| "rollback";
+export type KbSourceRef = {
+	kind: "evidence" | "url" | "raw_note" | "legacy_asset";
+	refId?: string;
+	url?: string;
+	note: string;
+};
+
+export const kbSchemaVersions = pgTable("kb_schema_versions", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	version: integer("version").notNull(),
+	directories: jsonb("directories").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	namingRules: text("naming_rules").notNull().default(""),
+	templates: jsonb("templates").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
+	linkRules: text("link_rules").notNull().default(""),
+	qualityRules: text("quality_rules").notNull().default(""),
+	createdBy: text("created_by").references(() => users.id),
+	createdAt,
+});
+
+export const kbNotes = pgTable(
+	"kb_notes",
+	{
+		id: id("id"),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		legacyAssetId: text("legacy_asset_id").references(() => customerKnowledgeAssets.id),
+		slug: text("slug").notNull(),
+		layer: text("layer").$type<KbLayer>().notNull(),
+		noteType: text("note_type").$type<KbNoteType>().notNull(),
+		title: text("title").notNull(),
+		status: text("status").$type<KbNoteStatus>().notNull().default("draft"),
+		usableForPublic: boolean("usable_for_public").notNull().default(false),
+		currentRevision: integer("current_revision").notNull().default(1),
+		activeRevision: integer("active_revision"),
+		activeRevisionId: text("active_revision_id"),
+		pendingRevisionId: text("pending_revision_id"),
+		validUntil: timestamp("valid_until", { withTimezone: true }),
+		createdBy: jsonb("created_by").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+		updatedAt,
+	},
+	(t) => [index("kb_notes_org_project_status_idx").on(t.organizationId, t.projectId, t.status, t.updatedAt)],
+);
+
+export const kbNoteRevisions = pgTable(
+	"kb_note_revisions",
+	{
+		id: id("id"),
+		noteId: text("note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		revision: integer("revision").notNull(),
+		parentRevision: integer("parent_revision"),
+		title: text("title").notNull(),
+		noteType: text("note_type").$type<KbNoteType>().notNull(),
+		contentMarkdown: text("content_markdown").notNull(),
+		frontmatter: jsonb("frontmatter").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+		tags: jsonb("tags").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		sources: jsonb("sources").$type<KbSourceRef[]>().notNull().default(sql`'[]'::jsonb`),
+		links: jsonb("links").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+		validUntil: timestamp("valid_until", { withTimezone: true }),
+		riskTier: text("risk_tier").$type<KbRiskTier>().notNull(),
+		requestedUsableForPublic: boolean("requested_usable_for_public").notNull().default(false),
+		contentHash: text("content_hash").notNull(),
+		author: jsonb("author").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [uniqueIndex("kb_note_revisions_note_rev_uq").on(t.noteId, t.revision)],
+);
+
+export const kbNoteReviews = pgTable(
+	"kb_note_reviews",
+	{
+		id: id("id"),
+		noteId: text("note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		revisionId: text("revision_id")
+			.notNull()
+			.references(() => kbNoteRevisions.id),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		action: text("action").$type<KbReviewAction>().notNull(),
+		usableForPublic: boolean("usable_for_public").notNull().default(false),
+		note: text("note").notNull().default(""),
+		actor: jsonb("actor").$type<Record<string, unknown>>().notNull(),
+		createdAt,
+	},
+	(t) => [index("kb_note_reviews_note_idx").on(t.noteId, t.createdAt)],
+);
+
+export const kbLinks = pgTable(
+	"kb_links",
+	{
+		sourceNoteId: text("source_note_id")
+			.notNull()
+			.references(() => kbNotes.id),
+		targetSlug: text("target_slug").notNull(),
+		targetNoteId: text("target_note_id").references(() => kbNotes.id),
+		linkText: text("link_text").notNull().default(""),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organizations.id),
+		projectId: text("project_id").references(() => projects.id),
+		createdAt,
+	},
+	(t) => [uniqueIndex("kb_links_pk_idx").on(t.sourceNoteId, t.targetSlug)],
+);
+
+export type BrowserCaptureFailureCode =
+	| "captcha_required"
+	| "login_required"
+	| "ui_changed"
+	| "blocked"
+	| "render_timeout"
+	| "rate_limited";
+
+export const browserCaptureProfiles = pgTable("browser_capture_profiles", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	name: text("name").notNull(),
+	browserType: text("browser_type").$type<"chrome_cdp" | "webbridge" | "playwright_local">().notNull(),
+	cdpUrl: text("cdp_url").notNull().default("http://127.0.0.1:9222"),
+	accountCategory: text("account_category").$type<"anonymous" | "logged_in_user">().notNull().default("anonymous"),
+	rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(6),
+	dailyCap: integer("daily_cap").notNull().default(200),
+	enabled: boolean("enabled").notNull().default(true),
+	runtimeStatus: text("runtime_status")
+		.$type<"unknown" | "ready" | "degraded" | "offline">()
+		.notNull()
+		.default("unknown"),
+	diagnostics: jsonb("diagnostics").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});
+
+export const browserCaptures = pgTable("browser_captures", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	profileId: text("profile_id").references(() => browserCaptureProfiles.id),
+	taskId: text("task_id").references(() => agentTasks.id),
+	runId: text("run_id").references(() => agentTaskRuns.id),
+	agentId: text("agent_id").references(() => agents.id),
+	contractVersion: text("contract_version").notNull().default("geo.browser-capture.v1"),
+	consumerAppEquivalent: boolean("consumer_app_equivalent").notNull().default(false),
+	platform: text("platform").notNull(),
+	queryText: text("query_text").notNull(),
+	region: text("region").notNull().default("CN"),
+	language: text("language").notNull().default("zh-CN"),
+	accountCategory: text("account_category").$type<"anonymous" | "logged_in_user">().notNull().default("anonymous"),
+	browserInfo: jsonb("browser_info").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	status: text("status").$type<"complete" | "failed">().notNull(),
+	failureCode: text("failure_code").$type<BrowserCaptureFailureCode | null>(),
+	answerText: text("answer_text").notNull().default(""),
+	visibleSources: jsonb("visible_sources").$type<Array<Record<string, unknown>>>().notNull().default(sql`'[]'::jsonb`),
+	domSummaryHash: text("dom_summary_hash").notNull(),
+	screenshotSha256: text("screenshot_sha256"),
+	screenshotLocalRef: text("screenshot_local_ref"),
+	dryRun: boolean("dry_run").notNull().default(false),
+	capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const commentSources = pgTable("comment_sources", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	sourceKind: text("source_kind")
+		.$type<"github_issues" | "wechat_official" | "x_replies" | "site_comments">()
+		.notNull(),
+	name: text("name").notNull(),
+	targetRef: text("target_ref").notNull(),
+	enabled: boolean("enabled").notNull().default(true),
+	syncCursor: text("sync_cursor"),
+	lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});
+
+export const commentThreads = pgTable("comment_threads", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	sourceId: text("source_id").references(() => commentSources.id),
+	sourceKind: text("source_kind")
+		.$type<"github_issues" | "wechat_official" | "x_replies" | "site_comments">()
+		.notNull(),
+	externalThreadId: text("external_thread_id").notNull(),
+	articleId: text("article_id").references(() => optimizationArticles.id),
+	title: text("title").notNull().default(""),
+	threadUrl: text("thread_url"),
+	classification: text("classification")
+		.$type<"unclassified" | "question" | "feedback" | "spam" | "sensitive">()
+		.notNull()
+		.default("unclassified"),
+	status: text("status")
+		.$type<"open" | "awaiting_approval" | "approved_to_send" | "replied" | "ignored" | "escalated">()
+		.notNull()
+		.default("open"),
+	messageCount: integer("message_count").notNull().default(0),
+	lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+	createdAt,
+	updatedAt,
+});
+
+export const commentMessages = pgTable("comment_messages", {
+	id: id("id"),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	externalMessageId: text("external_message_id").notNull(),
+	authorHandle: text("author_handle").notNull().default("anonymous"),
+	bodyText: text("body_text").notNull(),
+	messageUrl: text("message_url"),
+	postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
+	ingestedAt: timestamp("ingested_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const replyDrafts = pgTable("reply_drafts", {
+	id: id("id"),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	taskId: text("task_id").references(() => agentTasks.id),
+	runId: text("run_id").references(() => agentTaskRuns.id),
+	agentId: text("agent_id").references(() => agents.id),
+	version: integer("version").notNull(),
+	replyMarkdown: text("reply_markdown").notNull(),
+	citationRefs: jsonb("citation_refs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	escalatedNoBasis: boolean("escalated_no_basis").notNull().default(false),
+	gateId: text("gate_id").references(() => agentGates.id),
+	status: text("status")
+		.$type<"pending_approval" | "approved" | "rejected" | "sent" | "superseded">()
+		.notNull()
+		.default("pending_approval"),
+	approvedBy: text("approved_by").references(() => users.id),
+	approvalNote: text("approval_note"),
+	approvedAt: timestamp("approved_at", { withTimezone: true }),
+	createdAt,
+});
+
+export const replyReceipts = pgTable("reply_receipts", {
+	id: id("id"),
+	draftId: text("draft_id")
+		.notNull()
+		.references(() => replyDrafts.id),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	deliveryMode: text("delivery_mode").$type<"manual_human" | "agent_assisted_after_approval">().notNull(),
+	externalReplyUrl: text("external_reply_url"),
+	externalReplyId: text("external_reply_id"),
+	vaultNoteId: text("vault_note_id").references(() => kbNotes.id),
+	actor: jsonb("actor").$type<Record<string, unknown>>().notNull(),
+	note: text("note").notNull().default(""),
+	sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const verificationPolicies = pgTable("verification_policies", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	autoTriggerOnVerifiedReceipt: boolean("auto_trigger_on_verified_receipt").notNull().default(true),
+	observationWindowHours: integer("observation_window_hours").notNull().default(24),
+	publishAutomationLevel: text("publish_automation_level").$type<"L0" | "L1" | "L2">().notNull().default("L0"),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	updatedAt,
+});
+
+export const publicationVerifications = pgTable("publication_verifications", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id")
+		.notNull()
+		.references(() => projects.id),
+	publicationOrderId: text("publication_order_id")
+		.notNull()
+		.references(() => publicationOrders.id),
+	publicationReceiptId: text("publication_receipt_id").references(() => publicationReceipts.id),
+	articleId: text("article_id")
+		.notNull()
+		.references(() => optimizationArticles.id),
+	articleVersion: integer("article_version").notNull(),
+	baselineBatchId: text("baseline_batch_id")
+		.notNull()
+		.references(() => experimentBatches.id),
+	retestBatchId: text("retest_batch_id").references(() => experimentBatches.id),
+	urlDomainVerified: boolean("url_domain_verified").notNull().default(false),
+	contentMatchVerified: boolean("content_match_verified").notNull().default(false),
+	status: text("status")
+		.$type<"pending_window" | "retesting" | "limited" | "completed" | "failed">()
+		.notNull()
+		.default("pending_window"),
+	windowEndsAt: timestamp("window_ends_at", { withTimezone: true }).notNull(),
+	comparisonSummary: jsonb("comparison_summary").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	nonCausalDisclosure: text("non_causal_disclosure").notNull(),
+	triggeredBy: jsonb("triggered_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});

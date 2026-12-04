@@ -1,0 +1,126 @@
+.agent-platform-page .ap-section-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	margin-top: var(--space-5);
+}
+
+.agent-platform-page .ap-master-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.agent-platform-page .ap-master-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.agent-platform-page .ap-master-select {
+	min-width: 240px;
+}
+
+.agent-platform-page .ap-status-select {
+	min-width: 150px;
+}
+
+.agent-platform-page .ap-search-input {
+	max-width: 280px;
+}
+
+.agent-platform-page .ap-tag-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+}
+
+.agent-platform-page .ap-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+
+.agent-platform-page .ap-token-box {
+	margin-bottom: var(--space-4);
+}
+
+.agent-platform-page .ap-token-code {
+	display: block;
+	margin-top: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-s);
+	background: var(--bg);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	word-break: break-all;
+}
+
+.ap-drawer-content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+.ap-kv-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: var(--space-2);
+	margin: 0;
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-s);
+	background: var(--bg);
+	min-width: 0;
+}
+
+.ap-kv-item {
+	min-width: 0;
+}
+
+.ap-kv-item dt {
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.ap-kv-item dd {
+	margin: 2px 0 0;
+	word-break: break-word;
+}
+
+.ap-run-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	min-width: 0;
+}
+
+.ap-run-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+@media (max-width: 600px) {
+	.agent-platform-page .ap-form-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.agent-platform-page .ap-master-select {
+		min-width: 100%;
+	}
+}

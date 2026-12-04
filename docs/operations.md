@@ -1,5 +1,9 @@
 # 运行与故障处理
 
+## 多 Agent 平台队列、知识库 Vault、浏览器采样与评论/复测闭环（P1–P6）
+
+`0032-0036` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）、总控规划（`missions/mission_versions`）、业务门禁（`agent_gates/decision_records`）、结构化知识库 Vault（`kb_notes/kb_note_revisions/kb_note_reviews/kb_links/kb_schema_versions`）、独立口径浏览器采样（`browser_capture_profiles/browser_captures`）、读者评论闭环（`comment_sources/comment_threads/comment_messages/reply_drafts/reply_receipts`）、发布后自动复测验证（`verification_policies/publication_verifications`）与本地 Runner（`@geo/runner`）。新增 Agent 须人工批准；Mission 计划须人工确认；Vault 高风险对外修订与评论对外回复草稿（`external_publish`）须由人工裁决放行。Vault 原始层 `raw`、`browser_captures`、`comment_messages` 与 `reply_receipts` 均由触发器保护只追加不可改删；笔记发生更新/撤回/过期时，引用旧修订的草稿或 `article_quality` 立即失效，评论草稿登记发送回执时也会复核引用未失效（否则报 409 需重拟）。P4 浏览器采样仅允许 `127.0.0.1/localhost` 回环 CDP、严禁上传 Cookie/密码、遇验证码必须如实报 `captcha_required` 停机，达到平台日上限返回 429 且绝不写入 `query_captures`。P6 自动复测仅接受人工已复核（`verified`）且实际 URL 匹配客户官网域名的发布回执（第三方链接报 409），严格逐字段复用原基线 `config` 创建 `retest`，共同有效问题不足时如实标为 `limited` 并始终附带非因果声明。工具网关按 `(run_id, tool_call_id)` 幂等并执行预算熔断；掉线租约由清扫收敛，未结束客户 `agent_tasks` 阻止客户封档/删除（409）。全部 `0032–0036` 新表纳入数据库备份，新增权限不自动补授既有机构与角色。
+
 Docker quickstart 的数据位于独立 `zzgeo-quickstart` 卷与 `.quickstart/` 密钥目录；stop/restart 不删除卷。不要混用维护者生产环境的 Compose 项目或密钥，丢失密钥从备份恢复，不重新生成。启动、停止和日志命令见 `docs/docker-quickstart.md`。官网 Demo 只有浏览器内存，不进入任何业务队列。
 
 ## 内容运营队列与交付

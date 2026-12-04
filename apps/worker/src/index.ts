@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { geoPaths, migrateDatabase, openDatabase, searchProviderIds } from "@geo/core";
+import { geoPaths, migrateDatabase, openDatabase, searchProviderIds, sweepExpiredAgentTasks } from "@geo/core";
 import { checkLogService, LogServiceUnavailableError, StructuredLogger, safeErrorMessage } from "@geo/logging";
 import { ADAPTER_VERSION } from "@geo/search-providers";
 import { z } from "zod";
 import { approveAgentRun, enqueueAgentDraft, enqueueTaskContentAgent, listAgentRuns, rejectAgentRun } from "./agent";
+import { handleAgentPlatformRoutes, handleRunnerRoutes } from "./agent-platform-routes";
 import { enqueueAnswerAnalysis, getAnswerAnalysis } from "./answer-analysis";
 import { apiErrorResponse } from "./api-errors";
 import { continueApprovedReport } from "./approval-workflow";
@@ -961,6 +962,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 			path === "/api/health" ||
 			path.startsWith("/api/service-logs") ||
 			/^\/api\/workbench\/sessions\/[^/]+\/events$/.test(path) ||
+			/^\/api\/runner\/v1\/tasks\/(?:claim|[^/]+\/heartbeat)$/.test(path) ||
 			isQuietDesktopRuntimePath(path)
 		)
 			return;
@@ -1024,6 +1026,11 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 			objectStore,
 			logService: await checkLogService(),
 		});
+	if (path.startsWith("/api/runner/v1/")) {
+		const runnerResult = await handleRunnerRoutes(database, request, response, path);
+		requestOrganizationId = runnerResult.organizationId;
+		return;
+	}
 	if (path.startsWith("/artifacts/")) {
 		const identity = await authenticateRequest(database, request);
 		if (!identity) return json(response, 401, { error: "请先登录" });
@@ -1189,6 +1196,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 		return json(response, 200, { disabled: true });
 	}
 
+	if (await handleAgentPlatformRoutes(database, request, response, path, identity)) return;
+
 	const handled =
 		(await handleContentRoutes(database, request, response, path, identity)) ||
 		(await handleProjectRoutes(request, response, path, identity)) ||
@@ -1224,6 +1233,9 @@ const server = createServer((request, response) => {
 server.listen(port, host, () => apiLogger.info("service.started", `GEO API 已启动：${host}:${port}`));
 const scheduleTimer = setInterval(() => {
 	processDueSchedules(database).catch((error) => apiLogger.error("schedule.failed", safeErrorMessage(error)));
+	sweepExpiredAgentTasks(database).catch((error) =>
+		apiLogger.error("agent_tasks.sweep_failed", safeErrorMessage(error)),
+	);
 }, 60_000);
 scheduleTimer.unref();
 

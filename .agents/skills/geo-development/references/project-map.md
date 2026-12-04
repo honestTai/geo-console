@@ -1,5 +1,7 @@
 # GEO Console Project Map
 
+多 Agent 协作平台（P1–P6）：migration `0032-0036` → `packages/core/src/{agent-platform,kb-vault,browser-capture,comment-workflow,auto-verification}.ts`（Agent 注册/批准/主控、Runner 令牌、事件路由、Mission 确认、业务门禁、任务租约/幂等/熔断、三层知识库 Vault、独立口径浏览器采样 `geo.browser-capture.v1`、读者评论闭环与问答沉淀、发布回执同配置复测配对汇总）→ `apps/worker/src/agent-platform-{service,routes,mcp,mcp-p4p6,vault,extensions}.ts`、`article-quality.ts` 与 `publications.ts`（机构边界 + 客户范围校验、按能力最小权限绑定的 MCP 工具、Vault 引用失效联动、`verified` 发布工单自动发 `publication.verified` 事件）→ `apps/runner`（`@geo/runner`：长轮询接单、续租、`acp-client.ts`、`mcp-stdio-bridge.ts`、`isolation.ts` T2 隔离、`vault-mirror.ts` `0444` 只读镜像、`browser-probe.ts` 本机回环 CDP 探针）→ Web `AgentPlatform{,Missions,Vault,Extensions}.tsx`（`page.agent_platform` 菜单）。`authorization/resources.ts` 注册 `platform_agent`/`agent_runner`/`agent_task`/`agent_event`/`agent_mission`/`agent_gate`/`kb_note`/`comment_thread`/`reply_draft`；`project-lifecycle.ts` 与 `queue-recovery.ts` 接入未结束 `agent_tasks` 检查与过期租约收敛。设计见 `docs/multi-agent-platform-design.md`。
+
 源码跳转：Login/AccountControl → GitHub Release v0.1.0（未来版本需同步），官网/README → GitHub 仓库与 Releases/latest；Web.Caddyfile 将旧 source 路径 302 至 GitHub。完整性校验仍使用本地源码归档，GitHub Release 上传版本 ZIP/校验文件，见 docs/releases/v0.1.0.md。
 
 搜索入口：`build-public-docs.mjs` → `build-discovery.mjs` → robots/sitemap/llms.txt/full/Markdown 与三页 canonical/JSON-LD；`check-discovery.mjs` 校验。`docker/caddy/Web.Caddyfile` 管理别名重定向、Markdown MIME、非搜索页面 noindex 与静态 404；见 `docs/search-discovery.md`。不要把体验地址、业务证据或虚构指标放入公开 AI 说明。

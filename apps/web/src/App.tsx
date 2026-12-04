@@ -9,6 +9,7 @@ import { ViewBoundary } from "./components/ViewBoundary";
 import { WebsiteAudit } from "./components/WebsiteAudit";
 import { WebsiteEvidenceViewer } from "./components/WebsiteEvidenceViewer";
 import {
+	AgentPlatform,
 	Articles,
 	Attribution,
 	AuditLogs,
@@ -478,6 +479,7 @@ export function App() {
 										<KnowledgeBase project={project} canWrite={hasPermission(user, "knowledge.manage")} />
 									)}
 									{view === "customers" && customerContent}
+									{view === "agentPlatform" && <AgentPlatform project={project} />}
 									{view === "settings" && <Settings />}
 									{view === "members" && <Members localBypass={user.localBypass} />}
 									{view === "auditLogs" && <AuditLogs />}
