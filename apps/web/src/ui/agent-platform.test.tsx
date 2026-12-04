@@ -8,6 +8,7 @@ import {
 	type PlatformGateRow,
 	type PlatformMissionRow,
 	type PlatformOverview,
+	type PlatformVaultNoteRow,
 } from "../components/AgentPlatform";
 import { formatIsolationSummary, formatTaskBudgetSummary } from "../components/AgentPlatformMissions";
 import { managementViews, type UserIdentity } from "../types";
@@ -19,6 +20,7 @@ const mockState = vi.hoisted(() => ({
 	pendingGates: [] as PlatformGateRow[],
 	decisions: [] as PlatformDecisionRow[],
 	missions: [] as PlatformMissionRow[],
+	vaultNotes: [] as PlatformVaultNoteRow[],
 }));
 
 vi.mock("../hooks/usePagination", () => ({
@@ -30,6 +32,7 @@ vi.mock("../hooks/usePagination", () => ({
 			else if (src.includes("/api/agent-platform/gates")) items = mockState.pendingGates;
 			else if (src.includes("/api/agent-platform/decisions")) items = mockState.decisions;
 			else if (src.includes("/api/agent-platform/missions")) items = mockState.missions;
+			else if (src.includes("/api/agent-platform/vault/notes")) items = mockState.vaultNotes;
 		}
 		return {
 			items,
@@ -58,6 +61,8 @@ const sampleOverview: PlatformOverview = {
 		activeRunners: 1,
 		activeRules: 1,
 		activeMissions: 0,
+		vaultNotes: 2,
+		pendingVaultRevisions: 0,
 		pendingTasks: 0,
 		leasedTasks: 0,
 		completedTasks: 2,
@@ -68,7 +73,7 @@ const sampleOverview: PlatformOverview = {
 function renderConsole(
 	permissions: string[],
 	overview: PlatformOverview | null = sampleOverview,
-	initialTab: "gates" | "missions" | "tasks" | "agents" | "rules" = "gates",
+	initialTab: "gates" | "missions" | "vault" | "tasks" | "agents" | "rules" = "gates",
 ) {
 	return renderToStaticMarkup(
 		<AccessContext.Provider value={{ permissions, isSuperAdmin: false } as UserIdentity}>
@@ -83,9 +88,10 @@ beforeEach(() => {
 	mockState.pendingGates = [];
 	mockState.decisions = [];
 	mockState.missions = [];
+	mockState.vaultNotes = [];
 });
 
-describe("Agent 总控台界面 (P1d & P2d)", () => {
+describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
 	it("注册为机构管理页面，空状态如实展示且不包含任何示例数据或写操作按钮", () => {
 		expect(managementViews).toContain("agentPlatform");
 		expect(views.find((view) => view.id === "agentPlatform")?.label).toBe("Agent 总控台");
@@ -144,7 +150,7 @@ describe("Agent 总控台界面 (P1d & P2d)", () => {
 				run_id: null,
 				requested_by_agent_id: "a1",
 				requested_by_agent_name: "文稿起草 Agent",
-				category: "article_publish",
+				category: "external_publish",
 				title: "请求发布产品选型指南初稿",
 				summary: "已完成引用核验，等待人工审核后对外发布",
 				payload: {},
@@ -170,8 +176,8 @@ describe("Agent 总控台界面 (P1d & P2d)", () => {
 
 		const viewerHtml = renderConsole(["page.agent_platform", "agent_platform.agents.approve"]);
 		expect(viewerHtml).toContain("请求发布产品选型指南初稿");
-		expect(viewerHtml).toContain("文稿发布审批");
-		expect(viewerHtml).not.toContain("article_publish");
+		expect(viewerHtml).toContain("对外内容发布审批");
+		expect(viewerHtml).not.toContain("external_publish");
 		expect(viewerHtml).not.toContain("批准放行");
 		expect(viewerHtml).toContain("Mission 计划确认");
 		expect(viewerHtml).toContain("人工已批准");
@@ -231,5 +237,41 @@ describe("Agent 总控台界面 (P1d & P2d)", () => {
 				maxCostMicros: null,
 			}),
 		).toBe("限时 180s · 最多 12 次工具调用 · 输出上限 128 KB · 成本不限（仅统计自报）");
+	});
+
+	it("知识库 Vault 标签页中文展示三层归属、对外边界与反向链接数，且新建按钮受 agent_platform.vault.manage 门控", () => {
+		mockState.vaultNotes = [
+			{
+				id: "55555555-6666-7777-8888-999999999999",
+				project_id: "p1",
+				project_name: "精密阀门客户",
+				slug: "facts/ht500-spec",
+				layer: "wiki",
+				note_type: "product",
+				title: "HT-500 高温球阀额定耐温参数",
+				status: "approved",
+				usable_for_public: true,
+				current_revision: 2,
+				active_revision: 2,
+				pending_revision_id: null,
+				valid_until: null,
+				expired: false,
+				backlink_count: 3,
+				updated_at: "2026-12-04T00:00:00.000Z",
+			},
+		];
+
+		const viewerHtml = renderConsole(["page.agent_platform"], sampleOverview, "vault");
+		expect(viewerHtml).toContain("HT-500 高温球阀额定耐温参数");
+		expect(viewerHtml).toContain("facts/ht500-spec");
+		expect(viewerHtml).toContain("维护层");
+		expect(viewerHtml).toContain("产品规格");
+		expect(viewerHtml).toContain("已生效");
+		expect(viewerHtml).toContain("可对外引用");
+		expect(viewerHtml).toContain("反链 3");
+		expect(viewerHtml).not.toContain("新建 Vault 笔记");
+
+		const managerHtml = renderConsole(["page.agent_platform", "agent_platform.vault.manage"], sampleOverview, "vault");
+		expect(managerHtml).toContain("新建 Vault 笔记");
 	});
 });

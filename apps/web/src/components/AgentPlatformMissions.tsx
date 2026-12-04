@@ -16,7 +16,13 @@ export type PlatformGateRow = {
 	run_id: string | null;
 	requested_by_agent_id: string | null;
 	requested_by_agent_name: string | null;
-	category: "article_publish" | "comment_reply" | "budget_increase" | "kb_merge" | "schema_change";
+	category:
+		| "external_publish"
+		| "budget_exceeded"
+		| "data_export_or_delete"
+		| "permission_or_secret"
+		| "routing_or_gate_rule"
+		| "public_knowledge";
 	title: string;
 	summary: string;
 	payload: Record<string, unknown>;
@@ -93,6 +99,8 @@ export type TaskArtifactRow = {
 	title: string;
 	content: Record<string, unknown>;
 	citation_refs: string[];
+	citations_stale?: boolean;
+	stale_citation_ids?: string[];
 	created_at: string;
 };
 
@@ -100,16 +108,17 @@ export type TaskToolCallRow = {
 	run_id: string;
 	tool_call_id: string;
 	tool_name: string;
-	status: "ok" | "error";
+	status: "complete" | "denied";
 	created_at: string;
 };
 
 export const gateCategoryLabels: Record<string, string> = {
-	article_publish: "文稿发布审批",
-	comment_reply: "读者评论外发",
-	budget_increase: "运行预算提升",
-	kb_merge: "知识库正式合并",
-	schema_change: "结构契约变更",
+	external_publish: "对外内容发布审批",
+	budget_exceeded: "超出运行预算审批",
+	data_export_or_delete: "客户数据导出/删除",
+	permission_or_secret: "权限与密钥变更",
+	routing_or_gate_rule: "路由与门禁规则变更",
+	public_knowledge: "公开知识修订放行",
 	mission_plan: "Mission 计划确认",
 	agent_approval: "Agent 准入审批",
 };
@@ -131,10 +140,10 @@ export const missionStatusMeta: Record<PlatformMissionRow["status"], { label: st
 export const artifactKindLabels: Record<string, string> = {
 	kb_proposal: "知识库修订草案",
 	article_draft: "文稿初稿",
-	review_report: "审校报告",
-	comment_reply_draft: "评论回复草稿",
+	reply_draft: "评论回复草稿",
 	capture_summary: "采样摘要",
-	verification_summary: "复核摘要",
+	verification_summary: "复核验证摘要",
+	task_note: "任务执行记录",
 };
 
 const childTaskStatusLabels: Record<MissionChildTaskRow["status"], { label: string; color: string }> = {

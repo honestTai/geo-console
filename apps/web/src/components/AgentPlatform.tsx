@@ -35,10 +35,11 @@ import {
 	type TaskArtifactRow,
 	type TaskToolCallRow,
 } from "./AgentPlatformMissions";
+import { type PlatformVaultNoteRow, VaultTab } from "./AgentPlatformVault";
 import { Page } from "./Page";
 import "./AgentPlatform.css";
 
-export type { PlatformDecisionRow, PlatformGateRow, PlatformMissionRow };
+export type { PlatformDecisionRow, PlatformGateRow, PlatformMissionRow, PlatformVaultNoteRow };
 
 export type PlatformOverview = {
 	masterAgentId: string | null;
@@ -52,6 +53,8 @@ export type PlatformOverview = {
 		activeRunners: number;
 		activeRules: number;
 		activeMissions?: number;
+		vaultNotes?: number;
+		pendingVaultRevisions?: number;
 		pendingTasks: number;
 		leasedTasks: number;
 		completedTasks: number;
@@ -470,6 +473,7 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 										<div className="ap-run-head">
 											<span>
 												<strong>{art.title}</strong> · <Tag>{artifactKindLabels[art.kind] ?? art.kind}</Tag>
+												{art.citations_stale ? <Tag color="error">引用知识已过期或撤回</Tag> : null}
 											</span>
 											<span>{shortDate(art.created_at)}</span>
 										</div>
@@ -495,8 +499,11 @@ function TaskDetailDrawer({ taskId, onClose }: { taskId: string | null; onClose(
 								/>
 								<div className="ap-tag-group">
 									{toolCalls.map((call) => (
-										<Tag key={`${call.run_id}:${call.tool_call_id}`} color={call.status === "ok" ? "success" : "error"}>
-											{call.tool_name} ({call.status === "ok" ? "成功" : "拦截/失败"})
+										<Tag
+											key={`${call.run_id}:${call.tool_call_id}`}
+											color={call.status === "complete" ? "success" : "error"}
+										>
+											{call.tool_name} ({call.status === "complete" ? "成功" : "拦截/失败"})
 										</Tag>
 									))}
 								</div>
@@ -1612,7 +1619,7 @@ export function AgentPlatform({
 }: {
 	project?: Project | null;
 	initialOverview?: PlatformOverview | null;
-	initialTab?: "gates" | "missions" | "tasks" | "agents" | "rules";
+	initialTab?: "gates" | "missions" | "vault" | "tasks" | "agents" | "rules";
 }) {
 	const canApprove = usePermission("agent_platform.agents.approve");
 	const canDecideGate = usePermission("agent_platform.gates.decide");
@@ -1706,6 +1713,11 @@ export function AgentPlatform({
 						key: "missions",
 						label: `总控 Mission${activeMissionsCount > 0 ? ` (${activeMissionsCount})` : ""}`,
 						children: <MissionsTab project={project} onChanged={loadOverview} />,
+					},
+					{
+						key: "vault",
+						label: `知识库 Vault${counts?.vaultNotes ? ` (${counts.vaultNotes})` : ""}`,
+						children: <VaultTab project={project} onChanged={loadOverview} />,
 					},
 					{
 						key: "tasks",
