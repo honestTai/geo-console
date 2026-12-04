@@ -279,6 +279,13 @@ export function Publications({ project }: { project: Project }) {
 							>
 								导出当前页
 							</Button>
+							<Button
+								permission="page.agent_platform"
+								variant="secondary"
+								onClick={() => navigation.openAgentSection("verifications")}
+							>
+								查看自动复测验证
+							</Button>
 							<Button permission="publications.manage" icon={<IconPlus size={16} />} onClick={startCreate}>
 								新建工单
 							</Button>

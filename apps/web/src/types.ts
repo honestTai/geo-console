@@ -745,6 +745,17 @@ export type ProviderSetting = {
 	lastTestedAt: string | null;
 };
 export type ProviderDraft = Partial<ProviderSetting> & { apiKey?: string; secondaryApiKey?: string };
+export type WorkspaceSpace = "projects" | "agent" | "system";
+export type AgentSectionKey =
+	| "gates"
+	| "missions"
+	| "vault"
+	| "browser"
+	| "comments"
+	| "verifications"
+	| "agents"
+	| "rules"
+	| "tasks";
 export type View =
 	| "customerKnowledge"
 	| "publications"
@@ -765,28 +776,17 @@ export type View =
 	| "members"
 	| "auditLogs"
 	| "serviceLogs"
-	| "rbac"
-	| "organizations";
-export const managementViews: View[] = [
+	| "rbac";
+export const systemManagementViews: View[] = [
 	"customers",
-	"agentPlatform",
 	"knowledge",
 	"settings",
 	"members",
 	"auditLogs",
 	"serviceLogs",
 	"rbac",
-	"organizations",
 ];
-export type OrganizationSummary = {
-	id: string;
-	name: string;
-	project_count: number;
-	user_count: number;
-	created_at: string;
-	suspended_at: string | null;
-	suspended_reason: string | null;
-};
+export const managementViews: View[] = ["agentPlatform", ...systemManagementViews];
 export const sourceLabels: Record<string, string> = {
 	ga4: "GA4",
 	gsc: "Search Console",

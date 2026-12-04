@@ -1,5 +1,7 @@
 # GEO Console Project Map
 
+单工作区开源模式与方案 B 三空间 UI（2026-12-04，迁移 `0037_single_workspace_no_multitenant.sql`）：移除 `OrganizationManagement.tsx`、`/api/organizations*` 五条多租户路由、`page.organizations`/`organization.manage` 与“机构授权上限”层，权限收敛为启用目录 ∩ 角色权限并集 + 客户项目隔离；前端由 `App.tsx` + `Shell.tsx` 统一提供「客户工作台 / Agent 协作 / 系统管理」顶栏三空间切换，其中 Agent 协作由左侧 3 组 9 项子导航（`workspace-views.ts` `agentSectionItems`）直接驱动 `AgentPlatform` `controlledSection`。
+
 多 Agent 协作平台（P1–P6）：migration `0032-0036` → `packages/core/src/{agent-platform,kb-vault,browser-capture,comment-workflow,auto-verification}.ts`（Agent 注册/批准/主控、Runner 令牌、事件路由、Mission 确认、业务门禁、任务租约/幂等/熔断、三层知识库 Vault、独立口径浏览器采样 `geo.browser-capture.v1`、读者评论闭环与问答沉淀、发布回执同配置复测配对汇总）→ `apps/worker/src/agent-platform-{service,routes,mcp,mcp-p4p6,vault,extensions}.ts`、`article-quality.ts` 与 `publications.ts`（机构边界 + 客户范围校验、按能力最小权限绑定的 MCP 工具、Vault 引用失效联动、`verified` 发布工单自动发 `publication.verified` 事件）→ `apps/runner`（`@geo/runner`：长轮询接单、续租、`acp-client.ts`、`mcp-stdio-bridge.ts`、`isolation.ts` T2 隔离、`vault-mirror.ts` `0444` 只读镜像、`browser-probe.ts` 本机回环 CDP 探针）→ Web `AgentPlatform{,Missions,Vault,Extensions}.tsx`（`page.agent_platform` 菜单）。`authorization/resources.ts` 注册 `platform_agent`/`agent_runner`/`agent_task`/`agent_event`/`agent_mission`/`agent_gate`/`kb_note`/`comment_thread`/`reply_draft`；`project-lifecycle.ts` 与 `queue-recovery.ts` 接入未结束 `agent_tasks` 检查与过期租约收敛。设计见 `docs/multi-agent-platform-design.md`。
 
 源码跳转：Login/AccountControl → GitHub Release v0.1.0（未来版本需同步），官网/README → GitHub 仓库与 Releases/latest；Web.Caddyfile 将旧 source 路径 302 至 GitHub。完整性校验仍使用本地源码归档，GitHub Release 上传版本 ZIP/校验文件，见 docs/releases/v0.1.0.md。
@@ -8,7 +10,7 @@
 
 官网 Demo：独立 `apps/web/preview.html` + `src/preview/` 复用 Shell/Page/ThemeProvider/antd，`vite.preview.config.ts` 构建到 `landing/interactive/`，正式入口不导入 Demo。20 个菜单在内存中模拟 CRUD/状态/导出，不调用 API，CSP 禁止 connect，嵌入 iframe 不授予 same-origin。公开业务数据仍禁止 mock。Docker 自构建入口位于 `docker/quickstart/`，与维护者制品升级分开，见 `docs/docker-quickstart.md`。
 
-完整开源：`scripts/export-source.mjs` → 完整源码目录 → `package-source.py` → `landing/source/` ZIP/哈希。AGPL-3.0-only 覆盖项目自有代码，第三方保留原许可；所有 Web/API/Workers/Runner/packages/桌面及 migration 开放，不再有社区展示层白名单或私有核心。`Login.tsx` 的登录/账号区提供同源版本源码入口。官网移除在线体验链接，改邮件申请，赞助仍为 HRouter。`public-guide-data.mjs` 是当前 27 章帮助内容源，`build-public-docs.mjs` 生成 HTML/Markdown 并以同一 HTML 渲染 PDF；26 张脱敏截图位于 `help/assets/current/`。源码包不含 Git、运行环境数据或账号信息，详见 `docs/public-distribution.md`。
+完整开源：`scripts/export-source.mjs` → 完整源码目录 → `package-source.py` → `landing/source/` ZIP/哈希。AGPL-3.0-only 覆盖项目自有代码，第三方保留原许可；所有 Web/API/Workers/Runner/packages/桌面及 migration 开放，不再有社区展示层白名单或私有核心。`Login.tsx` 的登录/账号区提供同源版本源码入口。官网移除在线体验链接，改邮件申请，赞助仍为 HRouter。`public-guide-data.mjs` 是当前 26 章帮助内容源，`build-public-docs.mjs` 生成 HTML/Markdown 并以同一 HTML 渲染 PDF；25 张脱敏截图位于 `help/assets/current/`。源码包不含 Git、运行环境数据或账号信息，详见 `docs/public-distribution.md`。
 
 品牌等待：`ui/BrandLoading.tsx/css` 提供 Z 描绘标记和字标，ThemeProvider 通过 ConfigProvider 统一 Spin/Table/Button/Select 指示器；App、ViewBoundary、趋势/设置/归因/证据/文章详情消费同一展示件。保留 Page 延迟、具体业务状态和错误重试，见 docs/ui-refinement.md。
 

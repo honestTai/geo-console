@@ -117,16 +117,14 @@ function identityFromPrincipal(p: PrincipalRecord): Identity {
 	};
 }
 export async function authenticateRequest(database: Database, request: IncomingMessage): Promise<Identity | null> {
-	const selected = cookieValue(request, "geo_organization") ?? undefined;
 	const token = sessionToken(request);
 	if (token) {
-		const principal = await loadPrincipal(database, { tokenHash: hashToken(token), organizationId: selected });
-		if (principal?.active && (!principal.organizationSuspended || principal.systemAdmin))
-			return identityFromPrincipal(principal);
+		const principal = await loadPrincipal(database, { tokenHash: hashToken(token) });
+		if (principal?.active) return identityFromPrincipal(principal);
 		return null;
 	}
 	if (process.env.NODE_ENV !== "production") {
-		const orgId = selected ?? "default";
+		const orgId = "default";
 		const principal = await loadActorPrincipal(database, { kind: "local" }, orgId);
 		if (principal) {
 			const org = (await database.query<{ name: string }>("SELECT name FROM organizations WHERE id=$1", [orgId]))
@@ -138,8 +136,8 @@ export async function authenticateRequest(database: Database, request: IncomingM
 				role: "admin",
 				homeOrganizationId: orgId,
 				organizationId: orgId,
-				organizationName: org.name,
-				organizationSuspended: principal.organizationSuspended,
+				organizationName: org?.name ?? "默认工作区",
+				organizationSuspended: false,
 				isSuperAdmin: true,
 				localBypass: true,
 				roles: principal.roles,
@@ -164,29 +162,20 @@ export async function login(
 		.object({
 			email: z.string().trim().email(),
 			password: z.string().min(1).max(1024),
-			organizationId: z.string().trim().min(1).optional(),
 		})
 		.parse(input);
 	loginLimiter.check(data.email, address);
-	const rows = (
+	const candidate = (
 		await database.query<{ id: string; organization_id: string; password_hash: string; is_super_admin: boolean }>(
 			`SELECT id,organization_id,password_hash,is_super_admin FROM users
-  WHERE lower(email)=lower($1) AND disabled_at IS NULL AND ($2::text IS NULL OR organization_id=$2) ORDER BY is_super_admin DESC,created_at`,
-			[data.email, data.organizationId ?? null],
+  WHERE lower(email)=lower($1) AND disabled_at IS NULL ORDER BY is_super_admin DESC,created_at LIMIT 1`,
+			[data.email],
 		)
-	).rows;
-	if (rows.length > 1 && !data.organizationId && !rows[0]?.is_super_admin)
-		throw new AuthenticationError("该邮箱属于多个机构，请同时填写机构 ID");
-	const candidate = rows[0];
+	).rows[0];
 	if (!candidate || !(await verifyPassword(data.password, candidate.password_hash)))
 		throw new AuthenticationError("邮箱或密码错误");
 	const token = randomBytes(32).toString("base64url");
 	const user = await database.transaction(async (tx) => {
-		const org = (
-			await tx.query<{ suspended_at: string | null }>("SELECT suspended_at FROM organizations WHERE id=$1 FOR SHARE", [
-				candidate.organization_id,
-			])
-		).rows[0];
 		const current = (
 			await tx.query<{ id: string; password_hash: string; credential_version: number; is_super_admin: boolean }>(
 				"SELECT id,password_hash,credential_version,is_super_admin FROM users WHERE id=$1 AND disabled_at IS NULL FOR UPDATE",
@@ -195,8 +184,6 @@ export async function login(
 		).rows[0];
 		if (!current || current.password_hash !== candidate.password_hash)
 			throw new AuthenticationError("密码或账号状态已变化，请重新登录");
-		if (!org || (org.suspended_at && !current.is_super_admin))
-			throw new AuthenticationError("机构已被封禁，请联系系统超管");
 		await tx.query("INSERT INTO sessions(id,user_id,token_hash,expires_at,credential_version) VALUES($1,$2,$3,$4,$5)", [
 			randomUUID(),
 			current.id,
@@ -210,7 +197,7 @@ export async function login(
 	});
 	response.setHeader("set-cookie", [
 		`geo_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
-		`geo_organization=${encodeURIComponent(user.organizationId)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+		`geo_organization=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
 	]);
 	return { user, sessionToken: token };
 }
@@ -225,42 +212,6 @@ export async function logout(database: Database, request: IncomingMessage, respo
 		`geo_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
 		`geo_organization=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
 	]);
-}
-
-export async function selectOrganization(
-	database: Database,
-	response: ServerResponse,
-	identity: Identity,
-	organizationId: string,
-): Promise<Identity> {
-	if (!identity.isSuperAdmin) throw new AccessDeniedError("只有系统超管可以切换机构");
-	const organization = (
-		await database.query<{ id: string; name: string; suspended_at: string | null }>(
-			"SELECT id,name,suspended_at FROM organizations WHERE id=$1",
-			[organizationId],
-		)
-	).rows[0];
-	if (!organization) throw new Error("机构不存在");
-	response.setHeader(
-		"set-cookie",
-		`geo_organization=${encodeURIComponent(organization.id)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86_400}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
-	);
-	if (identity.localBypass) {
-		const principal = await loadActorPrincipal(database, { kind: "local" }, organizationId);
-		if (!principal) throw new AuthenticationError("本机开发身份已失效");
-		return {
-			...identity,
-			organizationId,
-			homeOrganizationId: organizationId,
-			organizationName: organization.name,
-			organizationSuspended: principal.organizationSuspended,
-			principal,
-			authorizationRevision: principal.revision,
-		};
-	}
-	const principal = identity.id ? await loadPrincipal(database, { userId: identity.id, organizationId }) : null;
-	if (!principal) throw new AuthenticationError("机构切换身份已失效");
-	return identityFromPrincipal(principal);
 }
 
 export async function listUsers(

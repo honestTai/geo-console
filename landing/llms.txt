@@ -7,7 +7,7 @@
 ## 产品与使用
 
 - [产品说明](https://www.honesttai.com/index.md): 核心能力、多 Agent 协作架构、使用成本、许可和体验申请。
-- [操作手册](https://www.honesttai.com/help/index.md): 共 27 章，覆盖建档、监测、证据、整改、文章、发布、报告与多 Agent 平台全流程。
+- [操作手册](https://www.honesttai.com/help/index.md): 共 26 章，覆盖建档、监测、证据、整改、文章、发布、报告与多 Agent 平台全流程。
 - [Docker 一键启动](https://github.com/honestTai/geo-console/blob/main/docs/docker-quickstart.md): 环境要求、随机密钥、启动与停止。
 - [多 Agent 平台设计](https://github.com/honestTai/geo-console/blob/main/docs/multi-agent-platform-design.md): ACP / MCP 网关、本地 Runner、Vault、独立浏览器采样、评论与自动复测闭环。
 - [完整说明](https://www.honesttai.com/llms-full.txt): 产品和操作手册的合并文本。

@@ -1,11 +1,12 @@
-import { IconSettings } from "@tabler/icons-react";
-import { Alert, Skeleton, Statistic } from "antd";
+import { IconActivity, IconEdit, IconSettings, IconSparkles } from "@tabler/icons-react";
+import { Alert, Skeleton, Space, Statistic } from "antd";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, useBatch } from "../access";
 import { api } from "../api";
 import { useDelayedLoading } from "../hooks/useDelayedLoading";
 import { type BatchSummary, batchKindLabel, type Project, shortDate, type Task, type TrendResponse } from "../types";
 import { BrandLoading } from "../ui/BrandLoading";
+import { useWorkspaceNavigation } from "../ui/navigation";
 import { Empty, percentage, SectionTitle } from "../ui/primitives";
 import { LineTrendChart, MentionBarChart, overallMetric, overallPercent, perPlatformMention } from "./charts";
 import { Measurement } from "./Measurement";
@@ -98,9 +99,29 @@ export function OverviewTrendPanel({
 	trends: TrendResponse | null;
 	loading: boolean;
 }) {
+	const navigation = useWorkspaceNavigation();
 	let content: ReactNode;
 	if (!latest) {
-		content = <Empty title="还没有监测批次" detail="建立首个基线后，这里会显示关键指标随批次的变化趋势。" />;
+		content = (
+			<Empty
+				title="还没有监测批次"
+				detail="建立首个基线后，这里会显示关键指标随批次的变化趋势与平台覆盖。"
+				action={
+					<Space wrap>
+						<Button icon={<IconActivity size={16} />} onClick={() => navigation.openView("monitor")}>
+							前往 AI 监测启动基线
+						</Button>
+						<Button
+							variant="secondary"
+							icon={<IconSparkles size={16} />}
+							onClick={() => navigation.openWorkbench("请帮我跑一次正式基线并生成报告")}
+						>
+							用 AI 工作台一键推进
+						</Button>
+					</Space>
+				}
+			/>
+		);
 	} else if (loading) {
 		content = <BrandLoading label="正在读取趋势" />;
 	} else if (!trends || trends.comparable.length === 0) {
@@ -200,21 +221,26 @@ export function Overview({ project, refresh }: { project: Project; refresh(): Pr
 			title="可见度总览"
 			description="最新批次的核心指标、趋势与平台覆盖。"
 			extra={
-				<Button
-					permission="project.onboard"
-					variant="secondary"
-					icon={<IconSettings size={16} />}
-					onClick={() => setEditingScope(true)}
-				>
-					编辑监测范围
-				</Button>
+				<Space wrap>
+					<Button
+						permission="project.onboard"
+						variant="secondary"
+						icon={<IconEdit size={16} />}
+						onClick={() => setEditingProfile(true)}
+					>
+						编辑客户信息{!project.website_url ? " / 补充官网" : ""}
+					</Button>
+					<Button
+						permission="project.onboard"
+						variant="secondary"
+						icon={<IconSettings size={16} />}
+						onClick={() => setEditingScope(true)}
+					>
+						编辑监测范围
+					</Button>
+				</Space>
 			}
 		>
-			<div className="actions">
-				<Button permission="project.onboard" variant="secondary" onClick={() => setEditingProfile(true)}>
-					编辑客户信息{!project.website_url ? " / 补充官网" : ""}
-				</Button>
-			</div>
 			<OperationsOverview key={project.id} projectId={project.id} />
 			{editingProfile && (
 				<ProjectProfileEditor project={project} onClose={() => setEditingProfile(false)} refresh={refresh} />

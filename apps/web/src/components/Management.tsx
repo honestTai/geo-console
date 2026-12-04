@@ -1,60 +1,63 @@
 import type { ReactNode } from "react";
 import { hasPermission } from "../access";
-import {
-	AgentPlatform,
-	AuditLogs,
-	KnowledgeBase,
-	Members,
-	OrganizationManagement,
-	RbacManagement,
-	ServiceLogs,
-	Settings,
-} from "../lazy-views";
-import type { UserIdentity, View } from "../types";
-import { managementViews } from "../types";
+import { AuditLogs, KnowledgeBase, Members, RbacManagement, ServiceLogs, Settings } from "../lazy-views";
+import type { UserIdentity, View, WorkspaceSpace } from "../types";
+import { systemManagementViews } from "../types";
+import { systemViewGroup } from "../ui/workspace-views";
 import { AccountControl } from "./Login";
-import { AppShell, type ShellNavigationItem } from "./Shell";
+import { AppShell, type ShellNavigationItem, type SpaceSwitcherItem } from "./Shell";
 import "./Management.css";
 
 /**
- * 机构管理工作区：不选客户时也能进入的机构级页面（客户管理、知识库、平台设置、成员、日志、权限、租户）。
- * 复用客户工作台的外壳，只保留“机构管理 / 系统管理”两组菜单，避免出现第二套导航。
+ * 系统管理空间：单工作区开源管理后台（客户管理、问题知识库、平台设置、成员管理、权限配置、审计日志、运行日志）。
+ * 无多租户配置，数据隔离严格按客户项目维度执行。
  */
 export function ManagementWorkspace({
 	view,
 	user,
 	navigation,
+	spaces,
+	activeSpace,
+	onSelectSpace,
 	onBack,
 	onSelectView,
 	onLogout,
-	onIdentityChange,
 	customerContent,
 }: {
 	view: View;
 	user: UserIdentity;
-	navigation: ShellNavigationItem[];
+	navigation: ShellNavigationItem<View>[];
+	spaces: SpaceSwitcherItem[];
+	activeSpace: WorkspaceSpace;
+	onSelectSpace(space: WorkspaceSpace): void;
 	onBack(): void;
 	onSelectView(view: View): void;
 	onLogout(): Promise<void>;
-	onIdentityChange(user: UserIdentity): void;
 	customerContent: ReactNode;
 }) {
-	const available = navigation.filter((item) => managementViews.includes(item.id));
+	const available = navigation
+		.filter((item) => systemManagementViews.includes(item.id))
+		.map((item) => ({
+			...item,
+			group: systemViewGroup[item.id] ?? "系统管理",
+		}));
 	return (
 		<AppShell
 			project={null}
 			view={view}
 			navigation={available}
+			spaces={spaces}
+			activeSpace={activeSpace}
+			onSelectSpace={onSelectSpace}
 			error={null}
-			title="机构管理"
-			subtitle={`${user.organizationName} · 客户、成员与机构级设置`}
+			title="系统管理"
+			subtitle="客户、成员、角色与平台配置（按客户项目隔离）"
 			switchLabel="返回客户列表"
 			account={<AccountControl user={user} onLogout={onLogout} />}
 			onSwitchProject={onBack}
 			onSelectView={onSelectView}
 		>
 			{view === "customers" && customerContent}
-			{view === "agentPlatform" && <AgentPlatform />}
 			{view === "knowledge" && (
 				<KnowledgeBase initialIndustry={null} canWrite={hasPermission(user, "knowledge.manage")} />
 			)}
@@ -63,9 +66,6 @@ export function ManagementWorkspace({
 			{view === "auditLogs" && <AuditLogs />}
 			{view === "serviceLogs" && <ServiceLogs />}
 			{view === "rbac" && <RbacManagement user={user} onOpenMembers={() => onSelectView("members")} />}
-			{view === "organizations" && user.isSuperAdmin && (
-				<OrganizationManagement user={user} onIdentityChange={onIdentityChange} />
-			)}
 		</AppShell>
 	);
 }

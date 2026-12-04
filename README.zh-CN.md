@@ -59,7 +59,7 @@ flowchart LR
 | **结构化知识库 Vault** | **整改中心** |
 | ![结构化知识库 Vault](landing/help/assets/current/agent-vault.jpg) | ![整改中心](landing/help/assets/current/remediation.jpg) |
 
-图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 27 章页面说明见[图文操作手册](docs/user-guide.md)。
+图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 26 章页面说明见[图文操作手册](docs/user-guide.md)。
 
 ## 🧩 核心能力
 
@@ -73,13 +73,13 @@ flowchart LR
 | 内容运营与发布 | 客户知识不可变修订、自适应文章版本、独立内容审核与质量门禁、人工发布工单与回执复核 |
 | 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault、独立浏览器采样、评论回复闭环与发布后自动复测 |
 | 复测与报告交付 | 逐字段复用完整基线配置，冻结报告快照并导出在线报告、中文 PDF、Word 与业务归因对照 |
-| 团队协作与 RBAC V2 | 数据库驱动统一授权内核，支持机构权限上限、自定义角色、客户范围、业务审计与独立结构化运行日志 |
+| 团队协作与 RBAC V2 | 单工作区开源模式，数据库驱动统一授权内核，支持自定义角色、按客户项目隔离访问范围、业务审计与独立结构化运行日志 |
 
 元宝渠道采用“元宝搜索源 + 混元合成”。同配置复测减少条件差异，但不能单独证明整改的因果效果。
 
 ## 🤖 多 Agent 协作平台
 
-ZZ Geo 已完整实现按机构隔离的多 Agent 协作平台（P0–P6），与现有 RBAC V2、证据不可变边界和人工审批门禁深度融合：
+ZZ Geo 已完整实现与现有 RBAC V2、客户项目隔离、证据不可变边界和人工审批门禁深度融合的多 Agent 协作平台（P0–P6），并提供「客户工作台 / Agent 协作 / 系统管理」顶栏三空间清爽导航：
 
 - **Agent 无关接入**：通过 **ACP（stdio JSON-RPC）** 或 **`cli-exec`** 接入 Claude Code、Codex CLI、DeepSeek Harness 或自研 CLI Agent；平台不替 Agent 选模型，自报模型与用量均标注未验证。
 - **本地 Runner、T2 隔离与受控 MCP 网关**：`@geo/runner` 本机出站长轮询接单，为 T2 任务提供 `0700` 独立目录、宿主密钥剥离及沙箱隔离，仅经本机回环 MCP 代理开放按任务能力最小权限绑定的工具，支持 `(run_id, tool_call_id)` 幂等与预算熔断。
@@ -134,7 +134,7 @@ corepack pnpm geo start
 
 ### 启动本地 Runner 与编译 macOS 桌面客户端
 
-- **挂载本地 Runner 执行节点**（先在「Agent 总控台 → Agent 与本地 Runner」签发令牌）：
+- **挂载本地 Runner 执行节点**（先在「Agent 协作 → Agent 与本地 Runner」签发令牌并一键复制启动命令）：
 
 ```bash
 GEO_API_URL="http://127.0.0.1:3010" \
@@ -154,7 +154,7 @@ corepack pnpm --filter @geo/desktop exec tauri build --bundles app -c '{"bundle"
 
 ## 📚 开发文档
 
-- **[操作手册](docs/user-guide.md)**：全新重写 **27 个章节、26 张实际界面截图**（同源生成在线帮助中心与 A4 PDF）。
+- **[操作手册](docs/user-guide.md)**：全新重写 **26 个章节、25 张实际界面截图**（同源生成在线帮助中心与 A4 PDF）。
 - **[多 Agent 协作平台设计](docs/multi-agent-platform-design.md)**：P0–P6 完整蓝图、ACP/MCP 网关、T2 隔离、知识库 Vault、浏览器采样、评论与自动复测闭环。
 - **[架构与数据边界](docs/architecture.md)**：服务分工、证据与授权边界。
 - **[能力矩阵](docs/capability-matrix.md)**：全模块已实现能力与证据边界总览。

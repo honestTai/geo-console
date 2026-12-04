@@ -31,19 +31,17 @@ type SnapshotRow = {
 };
 
 const principalSnapshotSql = `SELECT u.id,u.email,u.display_name,u.role,u.organization_id,h.name AS home_name,
-	 a.id AS active_id,a.name AS active_name,u.disabled_at,a.suspended_at,u.is_super_admin,u.all_projects,u.authz_version,a.authz_version AS organization_version,u.credential_version,
-	 COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name) ORDER BY r.name,r.id) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.organization_id=a.id),'[]') AS roles,
+	 h.id AS active_id,h.name AS active_name,u.disabled_at,NULL::timestamptz AS suspended_at,u.is_super_admin,u.all_projects,u.authz_version,h.authz_version AS organization_version,u.credential_version,
+	 COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name) ORDER BY r.name,r.id) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.organization_id=h.id),'[]') AS roles,
 	 COALESCE((SELECT jsonb_agg(key ORDER BY key) FROM (SELECT DISTINCT p.key FROM permissions p WHERE p.enabled=true AND
 	  (u.is_super_admin OR (p.system_only=false AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id JOIN role_permissions rp ON rp.role_id=r.id
-	    JOIN organization_permissions op ON op.organization_id=r.organization_id AND op.permission_key=rp.permission_key
-	    WHERE ur.user_id=u.id AND r.organization_id=a.id AND rp.permission_key=p.key)))) eligible),'[]') AS permissions,
+	    WHERE ur.user_id=u.id AND r.organization_id=h.id AND rp.permission_key=p.key)))) eligible),'[]') AS permissions,
 	 COALESCE((SELECT jsonb_agg(permission_key ORDER BY permission_key) FROM (SELECT DISTINCT rp.permission_key FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-	  JOIN role_permissions rp ON rp.role_id=r.id WHERE ur.user_id=u.id AND r.organization_id=a.id) configured),'[]') AS configured_permissions,
-	 COALESCE((SELECT jsonb_agg(p.id ORDER BY p.id) FROM user_project_access up JOIN projects p ON p.id=up.project_id WHERE up.user_id=u.id AND p.organization_id=a.id AND p.deleted_at IS NULL),'[]') AS project_ids
+	  JOIN role_permissions rp ON rp.role_id=r.id WHERE ur.user_id=u.id AND r.organization_id=h.id) configured),'[]') AS configured_permissions,
+	 COALESCE((SELECT jsonb_agg(p.id ORDER BY p.id) FROM user_project_access up JOIN projects p ON p.id=up.project_id WHERE up.user_id=u.id AND p.organization_id=h.id AND p.deleted_at IS NULL),'[]') AS project_ids
 	 FROM users u JOIN organizations h ON h.id=u.organization_id
-	 JOIN organizations a ON a.id=CASE WHEN u.is_super_admin AND $2::text IS NOT NULL THEN $2 ELSE u.organization_id END
-	 WHERE ($1::text[] IS NULL OR u.id=ANY($1::text[])) AND ($3::text IS NULL OR EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id
-	  AND s.token_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.credential_version=u.credential_version))`;
+	 WHERE ($1::text[] IS NULL OR u.id=ANY($1::text[])) AND ($2::text IS NULL OR EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id
+	  AND s.token_hash=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.credential_version=u.credential_version))`;
 function principalFromRow(row: SnapshotRow): PrincipalRecord {
 	return {
 		actor: { kind: "user", userId: row.id },
@@ -75,7 +73,6 @@ export async function loadPrincipal(
 	const row = (
 		await database.query<SnapshotRow>(principalSnapshotSql, [
 			input.userId ? [input.userId] : null,
-			input.organizationId ?? null,
 			input.tokenHash ?? null,
 		])
 	).rows[0];
@@ -90,10 +87,10 @@ export async function loadPrincipals(
 	if (!userIds.length) return [];
 	if (userIds.length > 1000) throw new Error("Principal batch is limited to 1000 users");
 	const rows = (
-		await database.query<SnapshotRow>(principalSnapshotSql + " AND u.organization_id=$2", [
+		await database.query<SnapshotRow>(principalSnapshotSql + " AND u.organization_id=$3", [
 			userIds,
-			organizationId,
 			null,
+			organizationId,
 		])
 	).rows;
 	return rows.map(principalFromRow);
@@ -142,8 +139,8 @@ export async function loadActorPrincipal(
 	if (!allowed) return null;
 	const keys = (
 		await database.query<{ key: string }>(
-			"SELECT p.key FROM permissions p JOIN organization_permissions op ON op.permission_key=p.key WHERE p.enabled=true AND p.system_only=false AND p.key=ANY($1::text[]) AND op.organization_id=$2",
-			[allowed, organizationId],
+			"SELECT p.key FROM permissions p WHERE p.enabled=true AND p.system_only=false AND p.key=ANY($1::text[])",
+			[allowed],
 		)
 	).rows.map((r) => r.key);
 	return {

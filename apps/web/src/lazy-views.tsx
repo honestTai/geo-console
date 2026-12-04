@@ -30,9 +30,6 @@ export const Monitoring = lazy(() =>
 export const Onboarding = lazy(() =>
 	import("./components/Onboarding").then((module) => ({ default: module.Onboarding })),
 );
-export const OrganizationManagement = lazy(() =>
-	import("./components/OrganizationManagement").then((module) => ({ default: module.OrganizationManagement })),
-);
 export const Overview = lazy(() => import("./components/Overview").then((module) => ({ default: module.Overview })));
 export const RbacManagement = lazy(() =>
 	import("./components/RbacManagement").then((module) => ({ default: module.RbacManagement })),

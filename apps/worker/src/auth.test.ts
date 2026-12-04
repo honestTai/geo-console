@@ -29,7 +29,9 @@ describe("机构身份与角色", () => {
 			expect(identity?.email).toBe(admin.email);
 			expect(identity?.isSuperAdmin).toBe(true);
 			expect(identity?.organizationId).toBe("default");
-			expect(identity?.permissions).toContain("organization.manage");
+			expect(identity?.permissions).toContain("rbac.manage");
+			expect(identity?.permissions).not.toContain("organization.manage");
+			expect(identity?.permissions).not.toContain("page.organizations");
 			const analyst = await createUser(
 				database,
 				{

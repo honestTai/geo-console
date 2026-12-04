@@ -34,8 +34,7 @@ import { listPlatformVaultNotes } from "./agent-platform-vault";
 import { enqueueArticleQuality, reviewArticle, reviewArticleQuality, runOneArticleQualityJob } from "./article-quality";
 import { createUser } from "./auth";
 import { createPublicationOrder, savePublicationChannel, transitionPublication } from "./publications";
-import { createRole, updateOrganizationPermissions } from "./rbac";
-import { createOrganization } from "./tenancy";
+import { createRole } from "./rbac";
 import { seedMetricSnapshot, testMeasurementContract } from "./test-support/measurement";
 import { sha256, stableJson } from "./utils";
 
@@ -59,7 +58,7 @@ async function setupP4P6Environment() {
 		 VALUES ('super-admin','default','super@example.com','系统超管','admin',true,'hash')`,
 	);
 	const superActor = { id: "super-admin", isSuperAdmin: true, localBypass: false } as const;
-	const org = await createOrganization(db, { name: "多Agent闭环机构" });
+	const org = { id: "default" };
 
 	const permissions = [
 		"page.agent_platform",
@@ -84,7 +83,6 @@ async function setupP4P6Environment() {
 		"publications.execute",
 		"publications.review",
 	];
-	await updateOrganizationPermissions(db, org.id, permissions, null);
 
 	const role = await createRole(db, org.id, {
 		name: "闭环管理员",

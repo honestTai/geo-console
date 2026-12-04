@@ -1,5 +1,7 @@
 # 架构与数据边界
 
+单工作区开源模式与三空间 UI（2026-12-04，迁移 `0037_single_workspace_no_multitenant.sql`）：开源版移除多租户管理页面（`OrganizationManagement.tsx`）、多租户接口（`/api/organizations*`）、登录页机构 ID 及“机构授权上限”配置，保留默认单工作区 `'default'` 作为底层兼容锚点，权限严格简化为「启用权限目录 ∩ 多角色权限并集」，数据访问按客户项目范围（`all_projects` / `user_project_access`）隔离。前端升级为「客户工作台 / Agent 协作 / 系统管理」顶栏三空间切换架构：项目内侧栏聚焦 4 组 12 个业务菜单；Agent 协作空间由左侧 3 组 9 项子导航直接驱动（移除原 9-Tab 拥挤布局，并在 Runner 页提供一键复制启动命令）。
+
 多 Agent 协作平台（P1–P6 全量闭环，迁移 `0032-0036`）：新增机构级 Agent 注册与不可变版本（`agents/agent_versions/org_agent_settings`）、本地设备令牌（`runners`，仅存 SHA-256）、统一事件收件箱与只追加路由规则（`event_inbox/routing_rules`）、总控指令与只追加计划版本（`missions/mission_versions`，须人工确认才派发子任务）、业务门禁与不可变裁决记录（`agent_gates/decision_records`）、带租约与单任务熔断预算的任务/运行记录（`agent_tasks/agent_task_runs`）、按 `(run_id, tool_call_id)` 幂等的工具调用与草案产出表（`agent_task_tool_calls/agent_task_artifacts`）、Obsidian 式结构化知识库 Vault（`kb_schema_versions/kb_notes/kb_note_revisions/kb_note_reviews/kb_links`）、独立口径本机浏览器采样（`browser_capture_profiles/browser_captures`，`geo.browser-capture.v1`、`consumer_app_equivalent=false`，绝不混入正式 API `experiment_batches/query_captures/metric_snapshots`）、读者评论闭环（`comment_sources/comment_threads/comment_messages/reply_drafts/reply_receipts`）与发布后自动复测验证（`verification_policies/publication_verifications`）。Vault 以服务端 PostgreSQL 为唯一事实源：原始层 `raw` 只追加不可改；维护层 `wiki` 执行父修订防冲突与三档风险裁定（对外事实须人工批准才置 `usable_for_public=true`）；笔记修改/撤回/过期使下游文稿、回复草稿与 `article_quality` 自动标记失效。P4–P6 采用类 `douyin-video-mcp` 的受控 MCP 工具配置与 `dryRun` 预检机制（`agent-platform-mcp-p4p6.ts`、`agent-platform-extensions.ts`）：`capture.browser` 仅限本机回环 CDP/WebBridge、禁传任何 Cookie/密码且遇验证码诚实记录 `captcha_required` 停机；`reply.comment` 同步去重评论、敏感评论自动转人工门禁、对外回复草稿强校验公开有效引用与禁因果承诺，须经人工批准后才可登记回执并自动沉淀 `answered_question` 进 Vault；`publications.ts` 在发布工单人工复核（`verified`）时发出 `publication.verified` 事件，`verify.*` 核验回执属于客户官网域名后通过 `createBatch(kind='retest')` 逐字段复用原基线 `config` 创建复测并同步 `measurement_drift_observations` 非因果配对区间。本地 `@geo/runner` 额外提供本机回环 CDP `/json/version` 无状态探针（`browser-probe.ts`）与 `0444` 只读 Obsidian 镜像（`vault-mirror.ts`）；Web “Agent 总控台”（`AgentPlatform*.tsx`）承载门禁、Mission、Vault 及浏览器采样/读者评论/自动复测轻量化可视面板。设计见 `docs/multi-agent-platform-design.md`。
 
 v0.1.0 源码与版本下载统一到 GitHub。Login/AccountControl 指向对应 Release，并在新标签打开；官网、许可页与 README 指向仓库/Releases。Web Caddy 将旧 source 路径重定向，不再直接返回站内 ZIP；业务接口与权限不变。
@@ -8,7 +10,7 @@ v0.1.0 源码与版本下载统一到 GitHub。Login/AccountControl 指向对应
 
 2026-09-09 官网交互更新：独立 React Demo 复用 AppShell、Page 与主题，通过独立 Vite 构建输出，不进入正式应用入口。所有菜单只操作内存模拟记录，不调用数据库、Provider 或业务 API。iframe opaque origin + CSP connect-src none，静态 interactive 路径允许 CORS 载入资源；无新增业务授权。客户自行部署使用独立 Docker quickstart Compose，详见 `docs/docker-quickstart.md`。
 
-完整开源发行（2026-09-09 起，2026-12-04 更新帮助手册）：项目自有代码采用 AGPL-3.0-only，所有 Web/API/Worker/Runner/package/桌面源码与 migration 同时开放。`scripts/export-source.mjs` 导出干净完整源码，`package-source.py` 生成带哈希的 ZIP，随官网 `/source/` 提供，Login/AccountControl 可获取本版本源码。官网与帮助不公开体验地址，采用邮件申请账号。`public-guide-data.mjs` 是当前 27 章帮助内容源，生成 HTML/Markdown 并以同一 HTML 渲染 PDF，26 张脱敏截图位于 `landing/help/assets/current/`。业务接口、队列和证据语义见 `docs/public-distribution.md`。
+完整开源发行（2026-09-09 起，2026-12-04 重写帮助与三空间 UI）：项目自有代码采用 AGPL-3.0-only，所有 Web/API/Worker/Runner/package/桌面源码与 migration 同时开放。`scripts/export-source.mjs` 导出干净完整源码，`package-source.py` 生成带哈希的 ZIP，随官网 `/source/` 提供，Login/AccountControl 可获取本版本源码。官网与帮助不公开体验地址，采用邮件申请账号。`public-guide-data.mjs` 是当前 26 章帮助内容源，生成 HTML/Markdown 并以同一 HTML 渲染 PDF，25 张脱敏截图位于 `landing/help/assets/current/`。业务接口、队列和证据语义见 `docs/public-distribution.md`。
 
 前端等待展示由 `ui/BrandLoading` 与 ThemeProvider 的 antd 配置统一：完整品牌字标覆盖应用和内容占位，紧凑 Z 标记覆盖 Spin/Table/Button/Select。Page 延迟与数据挂载保持，业务任务的实际进度/失败/权限仍由原服务和视图负责，未改变 API、队列或数据库契约。交互与无障碍规范见 `docs/ui-refinement.md`。
 
@@ -62,17 +64,19 @@ Tauri 2 桌面客户端是所有用户的正式产品：正式版嵌入 Web 构�
 - `packages/core`：PGlite/PostgreSQL 共用迁移、Schema、租约、信封加密和批次可比性。
 - `packages/logging`：跨进程日志类型、脱敏、批量缓冲、内部服务客户端和 Trace ID 关联。
 
-每个用户归属一个机构。授权链路是机构权限上限 -> 机构自定义角色 -> 用户多角色权限并集 -> 全部客户或指定客户范围；历史管理员、分析师和只读字段只用于迁移默认角色，不参与运行时授权。页面导航来自 `permissions`，API、文件、后台动作和逐工具策略来自 `authorization_policies`（`permission_routes` 仅用于迁移），未登记 API 默认拒绝。系统只能有一个超管账号；超管可绕过角色权限条件并可切换、授权、封禁或解封机构，但不能绕过停用策略和封禁业务机构，但切换后业务数据仍严格限制在活动机构，机构内再按客户范围过滤。证据文件下载同样校验文件类型功能权限、活动机构和客户归属，不仅依赖对象 key。
+单工作区开源授权链路为：启用权限目录 -> 自定义角色 -> 用户多角色权限并集 -> 全部客户或指定客户范围；历史管理员、分析师和只读字段只用于迁移默认角色，不参与运行时授权。页面导航来自 `permissions`，API、文件、后台动作和逐工具策略来自 `authorization_policies`（`permission_routes` 仅用于迁移），未登记 API（含已移除的 `/api/organizations*` 多租户路由）默认拒绝。系统保留唯一超管账号负责系统级策略与角色配置；所有业务数据与证据文件下载均按客户范围与功能权限双重校验，不再提供多租户切换、封禁或机构授权上限配置。
 
 旧 `consumer_surface` 证据仍可只读查看。新批次只创建 `llm_search_api` v2 证据；两种口径不会进入同一个冻结批次或趋势比较。每个新批次冻结端点、模型、协议、搜索策略、搜索工具和适配器版本，Capture Worker 只读取该冻结契约；缺少完整契约的历史基线不能用于新复测。
 
 ## 工作台信息架构
 
-- 项目业务菜单包括 AI 工作台、项目总览、AI 监测、证据中心、官网审计、差距诊断、整改中心、业务归因、复测报告和优化文章；侧栏按“客户工作台 / 机构管理 / 系统管理”分组，顶栏只显示客户名与域名，页面标题由页头唯一渲染。页头面包屑是真实导航：前级客户名点击返回客户列表，末级当前面板带下拉可直接切换同客户其他面板（数据来自 NavigationContext 的 `panelViews`）。
-- 机构级问题知识库、平台设置、成员、业务审计、运行日志和多租户管理在未选择客户时也可进入，避免空租户无法先配置平台。
-- 菜单名称、顺序和可见性由服务端动态导航目录返回；机构未获授权的页面不会进入任何角色，用户未获授权的页面不会渲染，对应 API 同时返回 403。
-- 问题知识库按机构和行业维护；新客户分析先复用同业问题，再追加 Agent 发现的新问题候选，只有成员主动添加或在确认监测范围时勾选“同步写入行业知识库”的记录才成为后续共享知识。
-- 系统超管拥有机构授权、动态角色、用户角色/客户范围和多租户状态视图；封禁机构会立即撤销其非超管会话。
+- 顶栏提供「客户工作台 / Agent 协作 / 系统管理」三空间切换器，三套空间严格分离侧栏菜单、互不挤压：
+  - **客户工作台**：未选客户时展示客户大厅（含首次使用 3 步引导）；进入客户后左侧仅展示该客户的 4 组 12 个业务视图（概览与助手 / 监测与诊断 / 内容与知识 / 发布与交付）。
+  - **Agent 协作**：左侧直接展开 3 组 9 项子导航（审批与总控 / 知识与业务闭环 / 执行与运维），替代原 9-Tab 顶部栏，支持按当前客户或全部客户视角查看。
+  - **系统管理**：单工作区管理后台，左侧展示 2 组 7 项菜单（资源与配置：客户管理/问题知识库/平台设置；成员与安全：成员管理/权限配置/审计日志/运行日志），彻底移除多租户管理页面。
+- 菜单名称、顺序和可见性由服务端动态导航目录返回；用户未获授权的页面与空间不会渲染，对应 API 同时返回 403。
+- 行业问题知识库按行业维护，新客户建档时自动复用同业问题；客户核实资料在客户工作台「客户知识资产」维护，三层 Markdown 知识库在「Agent 协作 → 知识库 Vault」维护，三者提供清晰跨页跳转。
+- 系统超管在「系统管理 → 权限配置」维护角色权限、成员客户范围与授权引擎策略，无多租户管理或机构授权上限配置。
 - 所有运营列表使用有界服务端分页或游标分页；报告正文和固定 Provider 目录不是无限列表。
 - 工作台前端按视图拆分：`App.tsx` 只做认证/项目/视图装配，`components/` 一视图一文件，共享类型、权限门控、分页与反馈原件分别收敛在 `types.ts`、`access.tsx`、`ui/primitives.tsx`、`hooks/`。UI 使用 antd 6、蓝色主操作、白色侧栏和 zh-CN locale；状态保留语义色，内容区次级分组用小节平铺。规则见 `references/frontend.md`(geo-development skill)。
 - 登录页、客户列表和工作台顶栏提供帮助入口，在新标签打开公开 `/help/`。帮助中心按所有已实现页面维护逐按钮说明、禁用条件、证据/审批边界和排障；公开截图必须先替换客户、域名、邮箱、输入值和长 ID，不得携带线上凭据或客户内容。

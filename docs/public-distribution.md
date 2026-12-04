@@ -32,7 +32,7 @@ python scripts/package-source.py output/source-release landing/source/zzgeo-sour
 
 `landing/index.html` 为完整开源官网，`licensing.html` 与 `LICENSE.txt` 披露 AGPL；HRouter 单图赞助链接保留。申请体验统一 `mailto:honest.tai@outlook.com`，不公开托管体验登录地址。`demo.html` 为旧入口兼容申请页。工作台和登录页通过 `/source/zzgeo-source.zip` 提供本版本源码。
 
-`scripts/public-guide-data.mjs` 是 27 章内容源（含多 Agent 协作总控台、结构化知识库 Vault、独立浏览器采样、读者评论闭环与自动复测验证），`build-public-docs.mjs` 生成 `landing/help/index.html`、`docs/user-guide.md` 及搜索发现文件。帮助截图是当前真实界面，26 张脱敏图放在 `landing/help/assets/current/`；客户与敏感业务内容脱敏，真实空状态不填假数据。生成 PDF 时加载所有图片，打印全部章节，避免检索状态影响打印。
+`scripts/public-guide-data.mjs` 是 26 章内容源（含三空间导航、多 Agent 协作平台、结构化知识库 Vault、独立浏览器采样、读者评论闭环、自动复测验证与单工作区客户隔离治理），`build-public-docs.mjs` 生成 `landing/help/index.html`、`docs/user-guide.md` 及搜索发现文件。帮助截图是当前真实界面，25 张脱敏图放在 `landing/help/assets/current/`；客户与敏感业务内容脱敏，真实空状态不填假数据。生成 PDF 时加载所有图片，打印全部章节，避免检索状态影响打印。
 
 ## 验证与部署
 

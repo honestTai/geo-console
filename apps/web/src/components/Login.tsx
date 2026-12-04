@@ -1,12 +1,12 @@
 import { IconCode, IconHelpCircle, IconRefresh } from "@tabler/icons-react";
-import { Alert, App, Form, Input, Modal, Space, Tag } from "antd";
+import { Alert, App, Form, Input, Modal, Space } from "antd";
 import { useEffect, useState } from "react";
 import { Button } from "../access";
 import { post } from "../api";
 import type { UserIdentity } from "../types";
 import "./Login.css";
 
-type LoginFormValues = { email: string; password: string; organizationId?: string };
+type LoginFormValues = { email: string; password: string };
 
 export function Login({ error, onLogin }: { error: string | null; onLogin(user: UserIdentity): void }) {
 	const [busy, setBusy] = useState(false);
@@ -21,7 +21,6 @@ export function Login({ error, onLogin }: { error: string | null; onLogin(user: 
 			const result = await post<{ user: UserIdentity }>("/api/auth/login", {
 				email: values.email,
 				password: values.password,
-				organizationId: values.organizationId || undefined,
 			});
 			onLogin(result.user);
 		} catch (reason) {
@@ -43,12 +42,12 @@ export function Login({ error, onLogin }: { error: string | null; onLogin(user: 
 					<span className="brand-mark">Z</span>
 					<div>
 						<strong>ZZ Geo</strong>
-						<small>机构云端工作台</small>
+						<small>GEO 监测与多 Agent 工作台</small>
 					</div>
 				</div>
 				<div>
-					<h1>登录机构控制台</h1>
-					<p>监测密钥、客户证据和报告仅对机构成员开放。</p>
+					<h1>登录工作台</h1>
+					<p>模型密钥、客户证据与交付报告按角色及客户访问范围隔离保护。</p>
 				</div>
 				<Form.Item
 					name="email"
@@ -62,9 +61,6 @@ export function Login({ error, onLogin }: { error: string | null; onLogin(user: 
 				</Form.Item>
 				<Form.Item name="password" label="密码" rules={[{ required: true, message: "请输入密码" }]}>
 					<Input.Password autoComplete="current-password" />
-				</Form.Item>
-				<Form.Item name="organizationId" label="机构 ID（同邮箱属于多个机构时填写）">
-					<Input autoComplete="organization" />
 				</Form.Item>
 				{message && <Alert type="error" title={message} showIcon />}
 				<Button htmlType="submit" busy={busy} block>
@@ -95,11 +91,9 @@ export function AccountControl({ user, onLogout }: { user: UserIdentity; onLogou
 				<div>
 					<b>{user.displayName}</b>
 					<small>
-						{user.isSuperAdmin ? "系统超管" : user.roles.map((role) => role.name).join("、") || "未分配角色"} ·{" "}
-						{user.organizationName}
+						{user.isSuperAdmin ? "系统超管" : user.roles.map((role) => role.name).join("、") || "未分配角色"}
 					</small>
 				</div>
-				{user.organizationSuspended && <Tag>已封禁</Tag>}
 				<DesktopUpdateButton />
 				<Button
 					variant="link"

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { applicationPermissions, type Database, legacyRolePermissionPresets } from "@geo/core";
+import type { Database } from "@geo/core";
 import { z } from "zod";
 import { loadPrincipal } from "./authorization/principal";
 import { type Paginated, type PaginationInput, paginated } from "./pagination";
@@ -36,55 +36,6 @@ function sqlPlaceholders(values: unknown[], start = 1): string {
 	return values.map((_, index) => `$${index + start}`).join(",");
 }
 
-export async function seedOrganizationRbac(
-	database: Database,
-	organizationId: string,
-	grantedBy: string | null = null,
-): Promise<void> {
-	await database.transaction(async (transaction) => {
-		await transaction.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [organizationId]);
-		if (
-			(
-				await transaction.query("SELECT id FROM roles WHERE organization_id=$1 AND system_key IS NOT NULL LIMIT 1", [
-					organizationId,
-				])
-			).rows.length
-		)
-			return;
-		for (const permission of applicationPermissions) {
-			if ("systemOnly" in permission && permission.systemOnly) continue;
-			await transaction.query(
-				`INSERT INTO organization_permissions (organization_id,permission_key,granted_by)
-				 VALUES ($1,$2,$3) ON CONFLICT (organization_id,permission_key) DO NOTHING`,
-				[organizationId, permission.key, grantedBy],
-			);
-		}
-		for (const [legacyRole, details] of Object.entries({
-			admin: { name: "机构管理员", description: "默认管理角色" },
-			analyst: { name: "业务分析师", description: "默认业务操作角色" },
-			viewer: { name: "只读成员", description: "默认只读角色" },
-		})) {
-			const existing = (
-				await transaction.query<{ id: string }>(
-					"SELECT id FROM roles WHERE organization_id=$1 AND system_key=$2 LIMIT 1",
-					[organizationId, legacyRole],
-				)
-			).rows[0];
-			const roleId = existing?.id ?? randomUUID();
-			if (!existing)
-				await transaction.query(
-					"INSERT INTO roles (id,organization_id,name,description,is_system,system_key) VALUES ($1,$2,$3,$4,true,$5)",
-					[roleId, organizationId, details.name, details.description, legacyRole],
-				);
-			for (const permissionKey of legacyRolePermissionPresets[legacyRole as keyof typeof legacyRolePermissionPresets])
-				await transaction.query(
-					"INSERT INTO role_permissions (role_id,permission_key) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-					[roleId, permissionKey],
-				);
-		}
-	});
-}
-
 /** Legacy projection for consumers; the underlying authorization snapshot is read by one SQL statement. */
 export async function resolveEffectiveAccess(
 	database: Database,
@@ -104,20 +55,13 @@ export async function resolveEffectiveAccess(
 		: { roles: [], permissions: [], allProjects: false, projectIds: [] };
 }
 
-export async function getRbacCatalog(database: Database, organizationId: string): Promise<Record<string, unknown>> {
-	const [catalog, grants] = await Promise.all([
-		database.query(
-			`SELECT key,kind,group_label,label,navigation_key,icon_key,system_only,desktop_only,position,parent_key,enabled,built_in
-			 FROM permissions ORDER BY position,key`,
-		),
-		database.query<{ permission_key: string }>(
-			"SELECT permission_key FROM organization_permissions WHERE organization_id=$1 ORDER BY permission_key",
-			[organizationId],
-		),
-	]);
+export async function getRbacCatalog(database: Database, _organizationId?: string): Promise<Record<string, unknown>> {
+	const catalog = await database.query(
+		`SELECT key,kind,group_label,label,navigation_key,icon_key,system_only,desktop_only,position,parent_key,enabled,built_in
+		 FROM permissions ORDER BY position,key`,
+	);
 	return {
 		permissions: catalog.rows.map((row) => ({ ...row, parent_key: row.parent_key })),
-		organizationPermissionKeys: grants.rows.map((row) => row.permission_key),
 	};
 }
 
@@ -158,19 +102,15 @@ export async function listRoles(
 	return paginated(roles, total, input);
 }
 
-async function assertOrganizationPermissionKeys(
-	database: Database,
-	organizationId: string,
-	permissionKeys: string[],
-): Promise<void> {
+async function assertAssignablePermissionKeys(database: Database, permissionKeys: string[]): Promise<void> {
 	if (!permissionKeys.length) return;
-	const rows = await database.query<{ permission_key: string }>(
-		`SELECT permission_key FROM organization_permissions WHERE organization_id=$1
-		 AND permission_key IN (${sqlPlaceholders(permissionKeys, 2)})`,
-		[organizationId, ...permissionKeys],
+	const uniqueKeys = [...new Set(permissionKeys)];
+	const rows = await database.query<{ key: string }>(
+		`SELECT key FROM permissions WHERE system_only=false AND enabled=true AND key IN (${sqlPlaceholders(uniqueKeys, 1)})`,
+		uniqueKeys,
 	);
-	if (rows.rows.length !== new Set(permissionKeys).size)
-		throw new HttpInputError("角色包含机构尚未获准的页面或功能", 403);
+	if (rows.rows.length !== uniqueKeys.length)
+		throw new HttpInputError("角色包含不存在、已停用或仅限系统超管的权限", 403);
 }
 
 async function replaceRolePermissions(database: Database, roleId: string, permissionKeys: string[]): Promise<void> {
@@ -189,8 +129,8 @@ export async function createRole(database: Database, organizationId: string, inp
 		const organization = await transaction.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [
 			organizationId,
 		]);
-		if (!organization.rows.length) throw new HttpInputError("机构不存在", 404);
-		await assertOrganizationPermissionKeys(transaction, organizationId, data.permissionKeys);
+		if (!organization.rows.length) throw new HttpInputError("工作区不存在", 404);
+		await assertAssignablePermissionKeys(transaction, data.permissionKeys);
 		if (
 			(
 				await transaction.query("SELECT id FROM roles WHERE organization_id=$1 AND name=$2", [
@@ -199,7 +139,7 @@ export async function createRole(database: Database, organizationId: string, inp
 				])
 			).rows.length
 		)
-			throw new HttpInputError("本机构已存在同名角色", 409);
+			throw new HttpInputError("已存在同名角色", 409);
 		await transaction.query("INSERT INTO roles (id,organization_id,name,description) VALUES ($1,$2,$3,$4)", [
 			id,
 			organizationId,
@@ -220,17 +160,7 @@ export async function updateRole(
 	const data = roleInputSchema.parse(input);
 	await database.transaction(async (transaction) => {
 		await transaction.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [organizationId]);
-		const currentKeys = (
-			await transaction.query<{ permission_key: string }>(
-				"SELECT rp.permission_key FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.id=$1 AND r.organization_id=$2",
-				[roleId, organizationId],
-			)
-		).rows.map((r) => r.permission_key);
-		await assertOrganizationPermissionKeys(
-			transaction,
-			organizationId,
-			data.permissionKeys.filter((key) => !currentKeys.includes(key)),
-		);
+		await assertAssignablePermissionKeys(transaction, data.permissionKeys);
 		if (
 			(
 				await transaction.query("SELECT id FROM roles WHERE organization_id=$1 AND name=$2 AND id<>$3", [
@@ -240,7 +170,7 @@ export async function updateRole(
 				])
 			).rows.length
 		)
-			throw new HttpInputError("本机构已存在同名角色", 409);
+			throw new HttpInputError("已存在同名角色", 409);
 		const result = await transaction.query(
 			"UPDATE roles SET name=$3,description=$4,updated_at=now() WHERE id=$1 AND organization_id=$2",
 			[roleId, organizationId, data.name, data.description ?? null],
@@ -264,35 +194,6 @@ export async function deleteRole(database: Database, organizationId: string, rol
 		if ((await tx.query("SELECT user_id FROM user_roles WHERE role_id=$1 LIMIT 1", [roleId])).rows.length)
 			throw new HttpInputError("请先移除该角色下的用户", 409);
 		await tx.query("DELETE FROM roles WHERE id=$1 AND organization_id=$2", [roleId, organizationId]);
-	});
-}
-
-export async function updateOrganizationPermissions(
-	database: Database,
-	organizationId: string,
-	permissionKeysInput: unknown,
-	grantedBy: string | null,
-): Promise<void> {
-	const permissionKeys = [...new Set(z.array(permissionKeySchema).max(1_000).parse(permissionKeysInput))];
-	if (permissionKeys.length) {
-		const rows = await database.query<{ key: string }>(
-			`SELECT key FROM permissions WHERE system_only=false AND key IN (${sqlPlaceholders(permissionKeys)})`,
-			permissionKeys,
-		);
-		if (rows.rows.length !== permissionKeys.length)
-			throw new HttpInputError("机构授权包含不存在或仅限系统超管的权限", 400);
-	}
-	await database.transaction(async (transaction) => {
-		if (!(await transaction.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [organizationId])).rows.length)
-			throw new HttpInputError("机构不存在", 404);
-		await transaction.query("DELETE FROM organization_permissions WHERE organization_id=$1", [organizationId]);
-		for (const permissionKey of [...new Set(permissionKeys)])
-			await transaction.query(
-				"INSERT INTO organization_permissions (organization_id,permission_key,granted_by) VALUES ($1,$2,$3)",
-				[organizationId, permissionKey, grantedBy],
-			);
-
-		// Entitlements are an upper bound, not a destructive rewrite of configured roles.
 	});
 }
 

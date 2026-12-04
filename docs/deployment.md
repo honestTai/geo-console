@@ -1,6 +1,6 @@
 # 本机与服务器部署
 
-多 Agent 协作平台（P1–P6）随 API/Web 发布增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql`、`0034_multi_agent_p2_gateway.sql`、`0035_multi_agent_p3_vault.sql` 与 `0036_multi_agent_p4_p6.sql`（纯加法建表、PostgreSQL 内置 GIN 全文检索索引、`raw`/浏览器证据/评论原文与回执只追加触发器、项目写保护触发器及默认拒绝授权策略，不引入新数据库或外部队列，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器、镜像依赖、Collector 节点或暴露端口（`@geo/worker` 不依赖 `@geo/runner`，服务端也不部署第三方登录浏览器档案）；`@geo/runner` 在用户本机以 Node 24 出站长轮询 `/api/runner/v1/*`，支持本地 `0444` 只读 Obsidian 镜像同步与本机 `127.0.0.1` 回环 Chrome CDP 无状态 `/json/version` 探针（不上传任何 Cookie/账号密码）。升级前备份数据库，`0032–0036` 全部新表纳入备份；新权限 `page.agent_platform`、`agent_platform.*`（含 `missions.manage`、`gates.decide`、`vault.{manage,approve,schema}`、`browser.manage`、`comments.manage`、`verify.manage`）需显式授予机构与角色，回滚保留新增表与不可变证据，不触碰历史 `query_captures`。
+多 Agent 协作平台（P1–P6）与单工作区开源化随 API/Web 发布增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql`、`0034_multi_agent_p2_gateway.sql`、`0035_multi_agent_p3_vault.sql`、`0036_multi_agent_p4_p6.sql` 与 `0037_single_workspace_no_multitenant.sql`（纯增量表与策略清理，移除多租户管理与机构授权上限、聚焦客户项目隔离，不引入新数据库或外部队列，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器、镜像依赖、Collector 节点或暴露端口（`@geo/worker` 不依赖 `@geo/runner`，服务端也不部署第三方登录浏览器档案）；`@geo/runner` 在用户本机以 Node 24 出站长轮询 `/api/runner/v1/*`，支持本地 `0444` 只读 Obsidian 镜像同步与本机 `127.0.0.1` 回环 Chrome CDP 无状态 `/json/version` 探针（不上传任何 Cookie/账号密码）。升级前备份数据库，`0032–0037` 全部新表与策略纳入备份；回滚保留新增表与不可变证据，不触碰历史 `query_captures`。
 
 源码入口统一跳转 GitHub Releases，工作台固定对应版本、官网链接 latest；旧 `/source/*` 重定向到 GitHub。发布时先生成并核验源码归档，提交并打标签，然后上传同版归档为 Release 资产，最后部署。首版 v0.1.0。站内归档仍作为打包校验输入，不能把其 HTTP 302 判定为下载失败。
 
@@ -8,7 +8,7 @@
 
 源码使用者可使用 [Docker 一键启动](docker-quickstart.md)，不依赖维护者的私有基础镜像。该 Compose 用独立项目和新卷，默认 localhost；公网需自行配置真实域名/HTTPS。`deploy/package.sh` 仍用于维护者线上升级。Web build 额外构建独立 Demo，打包器显式携带 Git 忽略的 `landing/interactive/`；该静态路径允许 CORS，不开放业务 API 跨域。
 
-完整开源发行见 `docs/public-distribution.md`：`corepack pnpm export-source output/<新目录>` 包含全部业务源码和构建文件，排除运行数据、凭据与 Git 历史。以 `scripts/package-source.py` 生成 `landing/source/zzgeo-source.zip` 与校验文件，必须先于 `deploy/package.sh` 打包并与上线版本一致。官网与帮助提供邮件申请体验，不公开体验地址。`/demo.html` 仅保留申请页。帮助手册已重写为 27 章、26 张 current 截图及同源 A4 PDF。
+完整开源发行见 `docs/public-distribution.md`：`corepack pnpm export-source output/<新目录>` 包含全部业务源码和构建文件，排除运行数据、凭据与 Git 历史。以 `scripts/package-source.py` 生成 `landing/source/zzgeo-source.zip` 与校验文件，必须先于 `deploy/package.sh` 打包并与上线版本一致。官网与帮助提供邮件申请体验，不公开体验地址。`/demo.html` 仅保留申请页。帮助手册已更新为 26 章、25 张 current 截图及同源 A4 PDF。
 
 打包器先校验源码 ZIP/manifest 与当前源码哈希；静态文件收集跳过工作树已删除文件并拒绝符号链接。NOTICE 与 `docs/licenses/` 随制品保留。生成过源码包后继续修改源码时必须重新导出、归档，不能复用过期源码包。
 
@@ -50,7 +50,7 @@ corepack pnpm geo start
 - `https://<domain>/help/`：公开操作手册、脱敏截图与同源 A4 PDF；帮助页不访问业务 API。
 - `https://<domain>/app/`：React 业务工作台；访问 `/app` 会重定向到带尾斜杠的地址。
 
-官网/帮助中心与业务工作台在 Web 镜像内使用不同目录。公开截图不访问 API 或数据库；业务工作台继续只显示真实项目数据。发布后验证 `/help/`、26 张 current 截图、帮助 PDF 与源码完整性校验；公开官网和帮助不提供体验环境的登录链接。
+官网/帮助中心与业务工作台在 Web 镜像内使用不同目录。公开截图不访问 API 或数据库；业务工作台继续只显示真实项目数据。发布后验证 `/help/`、25 张 current 截图、帮助 PDF 与源码完整性校验；公开官网和帮助不提供体验环境的登录链接。
 
 ## 桌面客户端
 

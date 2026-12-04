@@ -10,7 +10,7 @@ import { explainRequest, savePermission, savePolicy } from "./authorization/conf
 import { authorizeDraftExecution, authorizeWorkbenchTool, parseActor } from "./authorization/execution";
 import { findPolicy } from "./authorization/policies";
 import { loadPrincipals } from "./authorization/principal";
-import { createRole, updateOrganizationPermissions, updateUserAccess } from "./rbac";
+import { createRole, updateUserAccess } from "./rbac";
 
 const actor = { kind: "user" as const, userId: "super" },
 	admin = { id: "super", isSuperAdmin: true };
@@ -84,10 +84,17 @@ describe("unified authorization kernel", () => {
 			await db.close();
 		}
 	});
-	it("service actor respects revoked organization entitlements", async () => {
+	it("service actor respects disabled permissions in permission catalog", async () => {
 		const { db } = await fixture();
 		try {
-			await updateOrganizationPermissions(db, "default", [], "super");
+			await savePermission(db, actor, "default", {
+				key: "report.generate",
+				kind: "action",
+				label: "生成报告与文档",
+				groupLabel: "报告",
+				parentKey: "page.report",
+				enabled: false,
+			});
 			await expect(
 				authorizeAction(db, { kind: "service", serviceId: "report-scheduler" }, "agent.draft.report_narrative", {
 					organizationId: "default",
@@ -235,7 +242,6 @@ describe("unified authorization kernel", () => {
 					admin,
 				)
 			).id;
-			await updateOrganizationPermissions(db, "default", ["page.overview", "members.manage", "page.members"], "super");
 			const users = await listUsers(db, "default", firstPage, { id: manager, isSuperAdmin: false });
 			expect(users.items.find((u) => u.id === user)?.can_manage).toBe(false);
 			await expect(
@@ -297,7 +303,7 @@ describe("unified authorization kernel", () => {
 			await db.close();
 		}
 	});
-	it("custom permissions take effect only after entitlement, role assignment and policy binding", async () => {
+	it("custom permissions take effect after role assignment and policy binding, and stop when disabled", async () => {
 		const { db, user, role } = await fixture();
 		try {
 			await savePermission(db, actor, "default", {
@@ -307,11 +313,8 @@ describe("unified authorization kernel", () => {
 				groupLabel: "扩展",
 				parentKey: "page.overview",
 			});
-			await db.query("INSERT INTO role_permissions(role_id,permission_key) VALUES($1,'custom.read')", [role]);
 			expect((await loadPrincipal(db, { userId: user }))!.permissions).not.toContain("custom.read");
-			await db.query(
-				"INSERT INTO organization_permissions(organization_id,permission_key) VALUES('default','custom.read')",
-			);
+			await db.query("INSERT INTO role_permissions(role_id,permission_key) VALUES($1,'custom.read')", [role]);
 			expect((await loadPrincipal(db, { userId: user }))!.permissions).toContain("custom.read");
 			const input = {
 				key: "custom.inspect",

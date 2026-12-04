@@ -25,14 +25,18 @@ import "./Members.css";
 
 export function Members({ localBypass }: { localBypass: boolean }) {
 	return (
-		<Page eyebrow="机构成员" title="机构成员" description="维护成员和访问状态；只能授予自己拥有的权限与客户范围。">
+		<Page
+			eyebrow="成员管理"
+			title="成员管理"
+			description="维护成员账号、角色与可访问客户范围；只能授予自己拥有的权限与客户。"
+		>
 			{localBypass ? (
 				<Alert
 					type="info"
 					showIcon
 					icon={<IconKey size={18} />}
 					title="本机免登录开发模式"
-					description="配置管理员邮箱和初始密码后重启，启用机构成员管理。"
+					description="配置管理员邮箱和初始密码后重启，即可启用多成员与按客户隔离访问。"
 				/>
 			) : (
 				<UserManagement />

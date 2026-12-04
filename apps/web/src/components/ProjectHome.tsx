@@ -1,24 +1,35 @@
-import { IconChevronRight, IconHelpCircle, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import {
+	IconArrowRight,
+	IconChevronRight,
+	IconCpu,
+	IconHelpCircle,
+	IconPlus,
+	IconSearch,
+	IconSettings,
+} from "@tabler/icons-react";
 import { Card, Input, Space, Tag, Typography } from "antd";
 import type { ReactNode } from "react";
 import { Button, usePermission } from "../access";
-import type { Paginated, ProjectSummary, View } from "../types";
-import { managementViews } from "../types";
+import type { Paginated, ProjectSummary, View, WorkspaceSpace } from "../types";
 import { Empty, FilterBar, Notice, Pagination, shortDate } from "../ui/primitives";
 import { CreateProject } from "./CreateProject";
+import { SpaceSwitcher, type SpaceSwitcherItem } from "./Shell";
 import "./ProjectHome.css";
 
 export function ProjectHome({
 	account,
 	projects,
-	navigation,
+	spaces,
+	activeSpace,
+	onSelectSpace,
+	onOpenSettings,
+	onOpenAgentSpace,
 	pagination,
 	search,
 	onSearch,
 	onPage,
 	onPageSize,
 	onOpen,
-	onManage,
 	onCreate,
 	creating,
 	onClose,
@@ -27,46 +38,43 @@ export function ProjectHome({
 }: {
 	account: ReactNode;
 	projects: ProjectSummary[];
-	navigation: Array<{ id: View; label: string }>;
+	spaces: SpaceSwitcherItem[];
+	activeSpace: WorkspaceSpace;
+	onSelectSpace(space: WorkspaceSpace): void;
+	onOpenSettings?: () => void;
+	onOpenAgentSpace?: () => void;
 	pagination: Paginated<ProjectSummary>;
 	search: string;
 	onSearch(value: string): void;
 	onPage(page: number): void;
 	onPageSize(pageSize: number): void;
 	onOpen(id: string): void;
-	onManage(view: View): void;
 	onCreate(): void;
 	creating: boolean;
 	onClose(): void;
 	onCreated(id: string): void;
 	error: string | null;
 }) {
-	const managementEntry = navigation.find((item) => managementViews.includes(item.id));
 	const canCreate = usePermission("project.create");
+	const showOnboarding = !search && projects.length === 0;
 	return (
 		<main className="project-home">
 			<header>
-				<div className="brand">
-					<span className="brand-mark">Z</span>
-					<div>
-						<strong>ZZ Geo</strong>
-						<small>AI 搜索监测</small>
+				<div className="project-home-brand-row">
+					<div className="brand">
+						<span className="brand-mark">Z</span>
+						<div>
+							<strong>ZZ Geo</strong>
+							<small>GEO 与多 Agent 平台</small>
+						</div>
 					</div>
+					<SpaceSwitcher spaces={spaces} activeSpace={activeSpace} onSelectSpace={onSelectSpace} />
 				</div>
 				<div className="home-actions">
 					<Space size="middle" wrap>
 						<Button variant="secondary" icon={<IconHelpCircle size={17} />} href="/help/" target="_blank">
 							帮助
 						</Button>
-						{managementEntry && (
-							<Button
-								variant="secondary"
-								icon={<IconSettings size={17} />}
-								onClick={() => onManage(managementEntry.id)}
-							>
-								机构管理
-							</Button>
-						)}
 						<Button permission="project.create" icon={<IconPlus size={17} />} onClick={onCreate}>
 							新建客户
 						</Button>
@@ -75,8 +83,52 @@ export function ProjectHome({
 				</div>
 			</header>
 			<section className="home-title">
-				<h1>客户项目</h1>
+				<div>
+					<h1>客户工作台</h1>
+					<p className="muted">选择客户进入独立的 GEO 监测、诊断、内容与复测空间；客户之间按访问范围严格隔离。</p>
+				</div>
 			</section>
+			{showOnboarding && (
+				<section className="onboarding-strip" aria-label="首次使用指引">
+					<div className="onboarding-step">
+						<span className="onboarding-step-index">1</span>
+						<div className="onboarding-step-body">
+							<strong>配置平台 API 与模型</strong>
+							<p>在平台设置中填写 HRouter 及五大国产 AI 平台密钥并测试连通性。</p>
+						</div>
+						{onOpenSettings && (
+							<Button variant="secondary" size="small" icon={<IconSettings size={14} />} onClick={onOpenSettings}>
+								平台设置
+							</Button>
+						)}
+					</div>
+					<div className="onboarding-step">
+						<span className="onboarding-step-index">2</span>
+						<div className="onboarding-step-body">
+							<strong>新建首个客户并建档</strong>
+							<p>录入客户名称、行业与官网，联网确认竞品与监测问题后即可跑基线。</p>
+						</div>
+						{canCreate && (
+							<Button size="small" icon={<IconPlus size={14} />} onClick={onCreate}>
+								新建客户
+							</Button>
+						)}
+					</div>
+					<div className="onboarding-step">
+						<span className="onboarding-step-index">3</span>
+						<div className="onboarding-step-body">
+							<strong>可选：接入多 Agent 与本地 Runner</strong>
+							<p>在 Agent 协作空间注册外部 CLI Agent、管理 Vault 知识库与浏览器/评论闭环。</p>
+						</div>
+						{onOpenAgentSpace && (
+							<Button variant="secondary" size="small" icon={<IconCpu size={14} />} onClick={onOpenAgentSpace}>
+								Agent 协作
+								<IconArrowRight size={13} />
+							</Button>
+						)}
+					</div>
+				</section>
+			)}
 			<FilterBar
 				extra={<span className="project-home-count">{pagination.total ? `共 ${pagination.total} 个客户` : ""}</span>}
 			>
@@ -170,3 +222,4 @@ export function ProjectHome({
 		</main>
 	);
 }
+export type ProjectHomeLegacyProps = { onManage?(view: View): void };

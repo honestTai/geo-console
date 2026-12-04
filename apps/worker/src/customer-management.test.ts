@@ -13,7 +13,7 @@ describe("organization customer management", () => {
 			await migrateDatabase(db);
 			const menu = await getDynamicNavigation(db, ["page.customers"], false, false);
 			expect(menu.items).toEqual([
-				expect.objectContaining({ navigation_key: "customers", label: "客户管理", group_label: "机构管理" }),
+				expect.objectContaining({ navigation_key: "customers", label: "客户管理", group_label: "系统管理" }),
 			]);
 			const list = await findHttpPolicy(db, "GET", "/api/projects");
 			expect(list && hasRequirements(["page.customers"], list.policy)).toBe(true);

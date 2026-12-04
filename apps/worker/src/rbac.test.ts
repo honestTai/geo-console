@@ -15,37 +15,32 @@ async function authorizeDynamicRequest(
 		throw new AccessDeniedError(`未授权 ${method} ${path} ${keys.join(",")}`);
 }
 
-import type { ServerResponse } from "node:http";
 import { migrateDatabase, openMemoryDatabase } from "@geo/core";
 import { describe, expect, it } from "vitest";
-import { createUser, login } from "./auth";
+import { createUser } from "./auth";
 import {
 	AccessDeniedError,
 	createRole,
 	getDynamicNavigation,
 	listRoles,
 	resolveEffectiveAccess,
-	updateOrganizationPermissions,
 	updateRole,
 	updateUserAccess,
 } from "./rbac";
-import { createOrganization, setOrganizationStatus } from "./tenancy";
 
 const firstPage = { page: 1, pageSize: 20, offset: 0, search: null };
 
-describe("动态分层 RBAC", () => {
-	it("按机构上限、角色并集和用户客户范围计算最终权限", async () => {
+describe("单工作区动态 RBAC 与客户隔离", () => {
+	it("按角色权限并集和用户客户范围计算最终权限", async () => {
 		const database = openMemoryDatabase();
 		try {
 			await migrateDatabase(database);
-			const organization = await createOrganization(database, { name: "动态权限机构" });
 			await database.query(
 				`INSERT INTO projects (id,organization_id,name,website_url,domain,region,language,status)
-				 VALUES ('project-a',$1,'客户 A','https://a.example','a.example','中国','zh-CN','active'),
-				 ('project-b',$1,'客户 B','https://b.example','b.example','中国','zh-CN','active')`,
-				[organization.id],
+				 VALUES ('project-a','default','客户 A','https://a.example','a.example','中国','zh-CN','active'),
+				 ('project-b','default','客户 B','https://b.example','b.example','中国','zh-CN','active')`,
 			);
-			const role = await createRole(database, organization.id, {
+			const role = await createRole(database, "default", {
 				name: "监测专员",
 				description: "仅运行监测",
 				permissionKeys: ["page.monitor", "monitor.run"],
@@ -60,10 +55,10 @@ describe("动态分层 RBAC", () => {
 					allProjects: false,
 					projectIds: ["project-a"],
 				},
-				organization.id,
+				"default",
 				{ id: null, isSuperAdmin: true, localBypass: true },
 			);
-			const access = await resolveEffectiveAccess(database, user.id, organization.id, false);
+			const access = await resolveEffectiveAccess(database, user.id, "default", false);
 			expect(access.permissions).toEqual(["monitor.run", "page.monitor"]);
 			expect(access.allProjects).toBe(false);
 			expect(access.projectIds).toEqual(["project-a"]);
@@ -71,57 +66,48 @@ describe("动态分层 RBAC", () => {
 			await expect(
 				authorizeDynamicRequest(database, access.permissions, false, "POST", "/api/projects/project-a/audit"),
 			).rejects.toBeInstanceOf(AccessDeniedError);
-			await updateOrganizationPermissions(database, organization.id, ["page.monitor"], null);
-			expect((await resolveEffectiveAccess(database, user.id, organization.id, false)).permissions).toEqual([
-				"page.monitor",
-			]);
-			await updateUserAccess(database, organization.id, user.id, {
+			await updateRole(database, "default", role.id, {
+				name: "监测专员",
+				description: "仅查看监测",
+				permissionKeys: ["page.monitor"],
+			});
+			expect((await resolveEffectiveAccess(database, user.id, "default", false)).permissions).toEqual(["page.monitor"]);
+			await updateUserAccess(database, "default", user.id, {
 				roleIds: [role.id],
 				allProjects: true,
 				projectIds: [],
 			});
-			expect((await resolveEffectiveAccess(database, user.id, organization.id, false)).allProjects).toBe(true);
+			expect((await resolveEffectiveAccess(database, user.id, "default", false)).allProjects).toBe(true);
 		} finally {
 			await database.close();
 		}
 	});
 
-	it("导航、角色和机构状态均由数据库记录驱动", async () => {
+	it("导航与角色均由数据库记录驱动，且不暴露多租户导航项", async () => {
 		const database = openMemoryDatabase();
 		try {
 			await migrateDatabase(database);
-			const organization = await createOrganization(database, { name: "机构二" });
 			await createUser(
 				database,
 				{ email: "member@example.com", displayName: "成员", password: "a-strong-member-password" },
-				organization.id,
+				"default",
 				{ id: null, isSuperAdmin: true, localBypass: true },
 			);
-			const roles = await listRoles(database, organization.id, firstPage);
+			const roles = await listRoles(database, "default", firstPage);
 			expect(roles.total).toBe(3);
 			const role = roles.items.find((item) => item.name === "只读成员");
 			expect(role).toBeTruthy();
-			await updateRole(database, organization.id, String(role?.id), {
+			await updateRole(database, "default", String(role?.id), {
 				name: "观察员",
 				description: "动态改名",
 				permissionKeys: ["page.overview"],
 			});
 			const navigation = await getDynamicNavigation(database, ["page.overview"], false, false);
 			expect(navigation.items).toEqual([expect.objectContaining({ navigation_key: "overview" })]);
-			await setOrganizationStatus(database, organization.id, { status: "suspended", reason: "合同到期" });
-			const status = await database.query<{ suspended_at: string | null; suspended_reason: string | null }>(
-				"SELECT suspended_at,suspended_reason FROM organizations WHERE id=$1",
-				[organization.id],
-			);
-			expect(status.rows[0]?.suspended_at).not.toBeNull();
-			expect(status.rows[0]?.suspended_reason).toBe("合同到期");
-			await expect(
-				login(database, { setHeader() {} } as unknown as ServerResponse, {
-					email: "member@example.com",
-					password: "a-strong-member-password",
-					organizationId: organization.id,
-				}),
-			).rejects.toThrow("机构已被封禁");
+			const superNav = await getDynamicNavigation(database, [], true, false);
+			expect(
+				(superNav.items as Array<{ navigation_key?: string }>).some((item) => item.navigation_key === "organizations"),
+			).toBe(false);
 		} finally {
 			await database.close();
 		}
@@ -196,14 +182,21 @@ describe("动态分层 RBAC", () => {
 				["logs.retention", "POST", "/api/service-logs/retention"],
 				["page.rbac", "GET", "/api/rbac/catalog"],
 				["rbac.manage", "PUT", "/api/users/user/access"],
-				["page.organizations", "GET", "/api/organizations"],
-				["organization.manage", "PUT", "/api/organizations/organization/status"],
 			];
 			for (const [permission, method, path] of cases)
 				await expect(authorizeDynamicRequest(database, [permission], false, method, path)).resolves.toBeUndefined();
-			await expect(
-				authorizeDynamicRequest(database, ["page.overview"], false, "POST", "/api/unregistered"),
-			).rejects.toBeInstanceOf(AccessDeniedError);
+			for (const [method, path] of [
+				["GET", "/api/organizations"],
+				["POST", "/api/organizations"],
+				["PUT", "/api/organizations/default/status"],
+				["PUT", "/api/organizations/default/permissions"],
+				["POST", "/api/organizations/select"],
+				["POST", "/api/unregistered"],
+			] as const) {
+				await expect(authorizeDynamicRequest(database, ["rbac.manage"], true, method, path)).rejects.toBeInstanceOf(
+					AccessDeniedError,
+				);
+			}
 		} finally {
 			await database.close();
 		}

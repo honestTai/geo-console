@@ -60,7 +60,7 @@ export function KnowledgeBase({
 			breadcrumb={project?.name}
 			eyebrow="问题知识库"
 			title="行业问题知识库"
-			description="同机构、同行业的问题在新客户建档时自动复用。"
+			description="按行业沉淀通用买家问题，在新客户建档时自动复用；客户专属核实资料请前往各客户「客户知识资产」。"
 			extra={
 				<div className="actions">
 					<TransferButtons

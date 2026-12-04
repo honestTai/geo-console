@@ -54,18 +54,11 @@ navigation.push(
 		.filter((item) => !navigation.some((current) => current.id === item.id))
 		.map((item) => ({
 			...item,
-			group: [
-				"customers",
-				"knowledge",
-				"settings",
-				"members",
-				"auditLogs",
-				"serviceLogs",
-				"rbac",
-				"organizations",
-			].includes(item.id)
-				? "机构与系统管理"
-				: "客户工作台",
+			group: ["customers", "knowledge", "settings", "members", "auditLogs", "serviceLogs", "rbac"].includes(item.id)
+				? "系统管理"
+				: item.id === "agentPlatform"
+					? "Agent 协作"
+					: "客户工作台",
 		})),
 );
 const labels = { todo: "待处理", in_progress: "进行中", done: "已完成" };

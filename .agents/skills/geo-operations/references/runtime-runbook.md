@@ -86,13 +86,12 @@ Settings 的连接测试只验证当前配置；运行中的 batch 使用创建�
 - 日志客户端和服务端双重过滤 authorization/cookie/password/secret/token/key、回答/网页正文和 raw response。发现敏感内容时先阻止进一步暴露，再修脱敏规则并按明确授权清理相应 `service_logs`。
 - 普通管理员只操作活动机构日志；system logs 仅超管可见。保留清理只允许 7-3650 天，绝不能对 `audit_logs` 或证据表复用该接口。
 
-## Tenant / RBAC
+## RBAC 与客户项目隔离
 
-- 权限资源、导航和 API 路由分别来自 `permissions` 与 `permission_routes`。最终权限是机构授权上限与用户多角色并集的交集；`users.role` 只保留迁移兼容，不参与授权。
-- 用户有 home organization；数据库唯一系统超管可用 `geo_organization` Cookie 选择活动机构。超管切换后也不能绕过活动机构边界；普通成员再按全部/指定客户范围过滤。
-- 项目、Agent、报告、任务和 artifact 路由都解析数据库的 organization/project 归属。404 可能是机构或客户范围隔离结果，排查时不要向普通成员暴露另一个租户或客户是否存在。
-- 机构封禁撤销全部非超管会话并阻止登录。解封后需重新登录；超管仍可选择封禁机构检查和修复授权。
-- Provider/HRouter config 和 encrypted credential 按机构查询；非默认机构无环境变量 fallback。问题库同样按机构 + 行业隔离，归档不物理删除。
+- 权限资源、导航和 API 路由分别来自 `permissions` 与 `authorization_policies`（`permission_routes` 仅作历史迁移输入）。开源版自迁移 `0037` 起采用单工作区模式，移除 `/api/organizations*` 多租户路由与机构授权上限，最终权限为启用权限目录与用户多角色并集的交集；`users.role` 只保留迁移兼容，不参与授权。
+- 所有用户归属默认单工作区 `'default'`，不再支持 `geo_organization` Cookie 切租户或封禁机构；成员权限再按全部客户（`all_projects`）或显式客户 ID 列表（`user_project_access`）收窄。
+- 项目、Agent、报告、任务和 artifact 路由均解析数据库中的 `project_id` 归属。404 可能是客户范围隔离结果，排查时不要向普通成员暴露无权访问的客户是否存在。
+- Provider/HRouter 配置与加密凭据存放在默认工作区并由主密钥信封加密；问题库按行业沉淀，归档不物理删除。
 
 ## Desktop Update
 

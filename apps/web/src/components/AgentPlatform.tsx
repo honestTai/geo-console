@@ -1,4 +1,15 @@
-import { IconCheck, IconCopy, IconHistory, IconPlayerPlay, IconPlus, IconRefresh, IconX } from "@tabler/icons-react";
+import {
+	IconBook2,
+	IconCheck,
+	IconCopy,
+	IconHistory,
+	IconPlayerPlay,
+	IconPlus,
+	IconRefresh,
+	IconRoute,
+	IconTerminal2,
+	IconX,
+} from "@tabler/icons-react";
 import {
 	Alert,
 	App,
@@ -20,7 +31,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, usePermission } from "../access";
 import { api, post } from "../api";
 import { usePaginated } from "../hooks/usePagination";
-import type { Paginated, Project } from "../types";
+import type { AgentSectionKey, Paginated, Project } from "../types";
+import { useWorkspaceNavigation } from "../ui/navigation";
 import { Empty, FilterBar, IdChip, KpiCard, KpiGrid, Pagination, SectionTitle, shortDate } from "../ui/primitives";
 import {
 	AutoVerificationTab,
@@ -222,6 +234,15 @@ const tellLabels: Record<PlatformRuleRow["tell"], string> = {
 	never: "静默归档",
 };
 
+function resolveRunnerApiUrl(): string {
+	const desktopOrigin = (globalThis as { __GEO_DESKTOP_SERVER_ORIGIN__?: string }).__GEO_DESKTOP_SERVER_ORIGIN__;
+	if (desktopOrigin) return desktopOrigin;
+	const origin = globalThis.location?.origin;
+	if (!origin || origin === "http://127.0.0.1:3000" || origin === "http://localhost:3000")
+		return "http://127.0.0.1:3010";
+	return origin;
+}
+
 function formatDeclaredModel(model: PlatformAgentRow["declared_model"]): string {
 	if (!model || (!model.provider && !model.model)) return "未上报（Agent 自定）";
 	return [model.provider, model.model].filter(Boolean).join(" / ");
@@ -360,7 +381,7 @@ function GateTodoTab({
 											render: (_: unknown, row: PlatformAgentRow) => (
 												<div className="ap-tag-group">
 													<Popconfirm
-														title="确认批准该 Agent 接入本机构？"
+														title="确认批准该 Agent 接入工作区？"
 														onConfirm={() => void handleGate(row.id, "approve")}
 													>
 														<Button size="small" icon={<IconCheck size={14} />} busy={busyId === row.id}>
@@ -1073,7 +1094,7 @@ function AgentsAndRunnersTab({
 
 				{!agentList.loading && agentList.total === 0 ? (
 					<Empty
-						title="本机构尚未注册任何 Agent"
+						title="尚未注册任何 Agent"
 						detail="注册内置最小 CLI 或外部 CLI Agent，经人工批准后即可由本地 Runner 接单执行。"
 					/>
 				) : (
@@ -1206,31 +1227,59 @@ function AgentsAndRunnersTab({
 						closable
 						onClose={() => setIssuedRunnerToken(null)}
 						title={`Runner「${issuedRunnerToken.name}」令牌已生成（明文仅展示这一次，服务端不存明文）`}
-						description={
-							<div>
-								<code className="ap-token-code">GEO_RUNNER_TOKEN={issuedRunnerToken.token}</code>
-								<Button
-									variant="secondary"
-									size="small"
-									icon={<IconCopy size={14} />}
-									onClick={() => {
-										void navigator.clipboard
-											?.writeText(issuedRunnerToken.token)
-											.then(() => message.success("令牌已复制"));
-									}}
-								>
-									复制令牌
-								</Button>
-							</div>
-						}
+						description={(() => {
+							const cmd = `GEO_API_URL=${resolveRunnerApiUrl()} GEO_RUNNER_TOKEN=${issuedRunnerToken.token} corepack pnpm --filter @geo/runner start`;
+							return (
+								<div className="ap-runner-cmd-wrap">
+									<code className="ap-token-code">{cmd}</code>
+									<div className="ap-runner-cmd-actions">
+										<Button
+											variant="secondary"
+											size="small"
+											icon={<IconCopy size={14} />}
+											onClick={() => {
+												void navigator.clipboard
+													?.writeText(cmd)
+													.then(() => message.success("本机 Runner 启动命令已复制"));
+											}}
+										>
+											复制启动命令
+										</Button>
+										<Button
+											variant="ghost"
+											size="small"
+											icon={<IconCopy size={14} />}
+											onClick={() => {
+												void navigator.clipboard
+													?.writeText(issuedRunnerToken.token)
+													.then(() => message.success("令牌已复制"));
+											}}
+										>
+											仅复制令牌
+										</Button>
+									</div>
+								</div>
+							);
+						})()}
 					/>
 				)}
+
+				<div className="ap-runner-guide">
+					<div className="ap-runner-guide-head">
+						<IconTerminal2 size={16} />
+						<strong>本机 Runner 快速接入命令</strong>
+						<span className="muted">无需开放公网端口，本机通过长轮询主动接单并挂载受控 MCP 工具网关</span>
+					</div>
+					<code className="ap-token-code">
+						{`GEO_API_URL=${resolveRunnerApiUrl()} GEO_RUNNER_TOKEN=<你的令牌> corepack pnpm --filter @geo/runner start`}
+					</code>
+				</div>
 
 				{!runnerList.loading && runnerList.total === 0 ? (
 					<Empty
 						compact
 						title="尚未创建本地 Runner"
-						detail="先批准至少一个 Agent，再创建绑定本机构的本地 Runner 令牌。"
+						detail="先批准至少一个 Agent，再创建本地 Runner 令牌并在本机终端运行上方命令。"
 					/>
 				) : (
 					<>
@@ -1631,34 +1680,222 @@ function RoutingRulesTab({ project, onChanged }: { project?: Project | null; onC
 	);
 }
 
-export type AgentPlatformTabKey =
-	| "gates"
-	| "missions"
-	| "vault"
-	| "browser"
-	| "comments"
-	| "verifications"
-	| "tasks"
-	| "agents"
-	| "rules";
+export type AgentPlatformTabKey = AgentSectionKey;
+
+const agentSectionMeta: Record<AgentPlatformTabKey, { title: string; description: string }> = {
+	gates: {
+		title: "总览与门禁待办",
+		description: "统一审批 CLI Agent 接入申请、高风险业务放行门禁，并审计不可变人工裁决记录。",
+	},
+	missions: {
+		title: "总控 Mission",
+		description: "下发自然语言大目标，由只读主控 Agent 拆解只追加计划，经人工确认后派发执行。",
+	},
+	vault: {
+		title: "知识库 Vault",
+		description: "Obsidian 三层知识库（raw 原始层 / wiki 维护层 / schema 约定层），支持双链检索与风险审批。",
+	},
+	browser: {
+		title: "浏览器采样",
+		description: "独立网页采样口径（geo.browser-capture.v1），与正式 API 指标完全隔离，遇验证码立即停机。",
+	},
+	comments: {
+		title: "读者评论闭环",
+		description: "由评论 Agent 接入评论源并起草附带知识引用的回复草稿，经人工批准与回执登记后沉淀问答。",
+	},
+	verifications: {
+		title: "自动复测验证",
+		description: "发布回执人工复核通过后校验客户官网域名，并严格复用基线配置自动排期复测与区间对比。",
+	},
+	agents: {
+		title: "Agent 与本地 Runner",
+		description: "注册与管理外部 CLI Agent、指定只读主控，以及签发/撤销本机长轮询 Runner 设备令牌。",
+	},
+	rules: {
+		title: "事件路由规则",
+		description: "按事件来源与类型将任务自动路由到指定能力（Capability）和 SOP Skill，支持版本化与并发限流。",
+	},
+	tasks: {
+		title: "任务与运行记录",
+		description: "查看队列任务、租约运行记录、隔离摘要、工具调用审计与标准化产出物。",
+	},
+};
+
+function AgentPlatformSummarySection({
+	overview,
+	showOverviewGrid,
+}: {
+	overview: PlatformOverview | null;
+	showOverviewGrid: boolean;
+}) {
+	const counts = overview?.counts;
+	const pendingGatesCount = counts?.pendingGates ?? 0;
+	const totalPendingGateTodos = counts ? counts.pendingAgents + pendingGatesCount : 0;
+	const activeMissionsCount = counts?.activeMissions ?? 0;
+	const masterLabel = overview?.masterAgentName ?? "未指定";
+	if (!showOverviewGrid) {
+		if (!counts) return null;
+		return (
+			<section className="ap-compact-status" aria-label="Agent 协作运行摘要">
+				<span>
+					已批准 Agent <strong>{counts.approvedAgents}</strong>
+				</span>
+				<span>
+					主控 <strong>{masterLabel}</strong>
+				</span>
+				<span>
+					本地 Runner <strong>{counts.activeRunners}</strong>
+				</span>
+				<span>
+					待批门禁 <strong>{totalPendingGateTodos}</strong>
+				</span>
+				<span>
+					执行中/待领任务 <strong>{counts.pendingTasks + counts.leasedTasks}</strong>
+				</span>
+			</section>
+		);
+	}
+	const cards = [
+		{
+			label: "待批门禁",
+			value: counts ? totalPendingGateTodos : "-",
+			hint: counts
+				? `Agent 准入 ${counts.pendingAgents} · 业务门禁 ${pendingGatesCount}`
+				: "Agent 准入与业务发布须由人批准",
+		},
+		{
+			label: "已批准 Agent",
+			value: counts ? counts.approvedAgents : "-",
+			hint: `主控：${masterLabel} · 活跃 Mission ${activeMissionsCount}`,
+		},
+		{
+			label: "启用本地 Runner",
+			value: counts ? counts.activeRunners : "-",
+			hint: `启用路由规则：${counts ? counts.activeRules : "-"} 条`,
+		},
+		{
+			label: "任务队列",
+			value: counts ? counts.pendingTasks + counts.leasedTasks : "-",
+			hint: counts ? `已完成 ${counts.completedTasks} · 失败 ${counts.failedTasks}` : "按授权客户范围统计",
+		},
+	];
+	return (
+		<KpiGrid columns={4}>
+			{cards.map((card) => (
+				<KpiCard key={card.label} label={<span>{card.label}</span>} value={card.value} hint={card.hint} />
+			))}
+		</KpiGrid>
+	);
+}
+
+function AgentPlatformSectionLinks({
+	activeTab,
+	project,
+	canViewKnowledge,
+	canViewPublications,
+	onRefresh,
+}: {
+	activeTab: AgentPlatformTabKey;
+	project?: Project | null;
+	canViewKnowledge: boolean;
+	canViewPublications: boolean;
+	onRefresh(): void;
+}) {
+	const navigation = useWorkspaceNavigation();
+	return (
+		<div className="ap-page-links">
+			{activeTab === "vault" && canViewKnowledge && (
+				<Button
+					variant="secondary"
+					size="small"
+					icon={<IconBook2 size={14} />}
+					onClick={() => navigation.openSystemView("knowledge")}
+				>
+					查看行业问题库
+				</Button>
+			)}
+			{activeTab === "vault" && project && (
+				<Button
+					variant="secondary"
+					size="small"
+					icon={<IconBook2 size={14} />}
+					onClick={() => navigation.openView("customerKnowledge")}
+				>
+					客户知识资产
+				</Button>
+			)}
+			{activeTab === "verifications" && project && canViewPublications && (
+				<Button
+					variant="secondary"
+					size="small"
+					icon={<IconRoute size={14} />}
+					onClick={() => navigation.openView("publications")}
+				>
+					前往发布工作台
+				</Button>
+			)}
+			<Button variant="secondary" size="small" icon={<IconRefresh size={14} />} onClick={onRefresh}>
+				刷新状态
+			</Button>
+		</div>
+	);
+}
+
+function buildAgentPlatformTabs(
+	counts: PlatformOverview["counts"] | undefined,
+	sectionBody: Record<AgentPlatformTabKey, React.ReactNode>,
+) {
+	const totalPendingGateTodos = counts ? counts.pendingAgents + (counts.pendingGates ?? 0) : 0;
+	const activeMissionsCount = counts?.activeMissions ?? 0;
+	const suffix = (n?: number) => (n && n > 0 ? ` (${n})` : "");
+	return [
+		{ key: "gates", label: `门禁待办${suffix(totalPendingGateTodos)}`, children: sectionBody.gates },
+		{ key: "missions", label: `总控 Mission${suffix(activeMissionsCount)}`, children: sectionBody.missions },
+		{ key: "vault", label: `知识库 Vault${suffix(counts?.vaultNotes)}`, children: sectionBody.vault },
+		{ key: "browser", label: `浏览器采样${suffix(counts?.browserCaptures)}`, children: sectionBody.browser },
+		{ key: "comments", label: `读者评论闭环${suffix(counts?.openComments)}`, children: sectionBody.comments },
+		{
+			key: "verifications",
+			label: `自动复测验证${suffix(counts?.activeVerifications)}`,
+			children: sectionBody.verifications,
+		},
+		{ key: "tasks", label: "任务与运行记录", children: sectionBody.tasks },
+		{ key: "agents", label: "Agent 与本地 Runner", children: sectionBody.agents },
+		{ key: "rules", label: "事件路由规则", children: sectionBody.rules },
+	];
+}
 
 export function AgentPlatform({
 	project,
 	initialOverview = null,
 	initialTab = "gates",
+	controlledSection,
+	onSectionChange,
 	initialVerificationData = null,
 }: {
 	project?: Project | null;
 	initialOverview?: PlatformOverview | null;
 	initialTab?: AgentPlatformTabKey;
+	/** 方案 B：由左侧三空间主侧栏直接驱动的子视图；传入时隐藏顶部 9-Tab 栏避免拥挤。 */
+	controlledSection?: AgentPlatformTabKey;
+	onSectionChange?(next: AgentPlatformTabKey): void;
 	initialVerificationData?: VerificationStatusView | null;
 }) {
 	const canApprove = usePermission("agent_platform.agents.approve");
 	const canDecideGate = usePermission("agent_platform.gates.decide");
+	const canViewKnowledge = usePermission("page.knowledge");
+	const canViewPublications = usePermission("page.publications");
 	const [overview, setOverview] = useState<PlatformOverview | null>(initialOverview);
 	const [loadingOverview, setLoadingOverview] = useState(false);
 	const [overviewError, setOverviewError] = useState<string | null>(null);
-	const [activeTab, setActiveTab] = useState<string>(initialTab);
+	const [internalTab, setInternalTab] = useState<AgentPlatformTabKey>(initialTab);
+	const isSidebarDriven = controlledSection !== undefined;
+	const activeTab: AgentPlatformTabKey = controlledSection ?? internalTab;
+
+	const selectTab = (next: AgentPlatformTabKey) => {
+		setInternalTab(next);
+		onSectionChange?.(next);
+	};
 
 	const loadOverview = useCallback(async () => {
 		setLoadingOverview(true);
@@ -1678,16 +1915,46 @@ export function AgentPlatform({
 	}, [loadOverview]);
 
 	const counts = overview?.counts;
-	const pendingGatesCount = counts?.pendingGates ?? 0;
-	const totalPendingGateTodos = counts ? counts.pendingAgents + pendingGatesCount : 0;
-	const activeMissionsCount = counts?.activeMissions ?? 0;
+	const meta = agentSectionMeta[activeTab];
+	const sectionBody: Record<AgentPlatformTabKey, React.ReactNode> = {
+		gates: <GateTodoTab canApprove={canApprove} canDecideGate={canDecideGate} onDecisionDone={loadOverview} />,
+		missions: <MissionsTab project={project} onChanged={loadOverview} />,
+		vault: <VaultTab project={project} onChanged={loadOverview} />,
+		browser: <BrowserCaptureTab project={project} />,
+		comments: <CommentsWorkflowTab project={project} onChanged={loadOverview} />,
+		verifications: (
+			<AutoVerificationTab project={project} initialData={initialVerificationData} onChanged={loadOverview} />
+		),
+		tasks: <TasksTab project={project} onChanged={loadOverview} />,
+		agents: <AgentsAndRunnersTab overview={overview} onChanged={loadOverview} />,
+		rules: <RoutingRulesTab project={project} onChanged={loadOverview} />,
+	};
+	const showOverviewGrid = !isSidebarDriven || activeTab === "gates";
+	const showColdStartHint =
+		isSidebarDriven && activeTab === "gates" && counts && counts.approvedAgents === 0 && counts.activeRunners === 0;
+
 	return (
 		<Page
-			title="Agent 总控台"
+			title={isSidebarDriven ? meta.title : "Agent 总控台"}
 			eyebrow="Agent 总控台"
 			breadcrumb={project?.name}
 			className="agent-platform-page"
-			description="按机构统一管理 CLI Agent 注册与人工门禁、总控 Mission 计划确认、本地 Runner 令牌、受控工具网关及隔离执行记录。"
+			description={
+				isSidebarDriven
+					? meta.description
+					: "统一管理 CLI Agent 注册与人工门禁、总控 Mission 计划确认、本地 Runner 令牌、受控工具网关及隔离执行记录。"
+			}
+			extra={
+				isSidebarDriven ? (
+					<AgentPlatformSectionLinks
+						activeTab={activeTab}
+						project={project}
+						canViewKnowledge={canViewKnowledge}
+						canViewPublications={canViewPublications}
+						onRefresh={() => void loadOverview()}
+					/>
+				) : undefined
+			}
 			loading={loadingOverview && !overview}
 		>
 			{overviewError && (
@@ -1702,89 +1969,30 @@ export function AgentPlatform({
 					}
 				/>
 			)}
-
-			<KpiGrid columns={4}>
-				<KpiCard
-					label={<span>待批门禁</span>}
-					value={counts ? totalPendingGateTodos : "-"}
-					hint={
-						counts
-							? `Agent 准入 ${counts.pendingAgents} · 业务门禁 ${pendingGatesCount}`
-							: "Agent 准入与业务发布须由人批准"
-					}
+			<AgentPlatformSummarySection overview={overview} showOverviewGrid={showOverviewGrid} />
+			{showColdStartHint && (
+				<div className="ap-quickstart-banner">
+					<div>
+						<strong>首次启用多 Agent 协作？3 步完成接入</strong>
+						<p>
+							① 前往「Agent 与本地 Runner」注册外部 CLI Agent → ② 回到本页人工批准接入 → ③ 生成 Runner
+							令牌并在本机终端启动长轮询服务。
+						</p>
+					</div>
+					<Button size="small" onClick={() => selectTab("agents")}>
+						前往注册 Agent 与 Runner
+					</Button>
+				</div>
+			)}
+			{isSidebarDriven ? (
+				<div className="ap-section-viewport">{sectionBody[activeTab]}</div>
+			) : (
+				<Tabs
+					activeKey={activeTab}
+					onChange={(key) => selectTab(key as AgentPlatformTabKey)}
+					items={buildAgentPlatformTabs(counts, sectionBody)}
 				/>
-				<KpiCard
-					label={<span>已批准 Agent</span>}
-					value={counts ? counts.approvedAgents : "-"}
-					hint={`主控：${overview?.masterAgentName ?? "未指定"} · 活跃 Mission ${activeMissionsCount}`}
-				/>
-				<KpiCard
-					label={<span>启用本地 Runner</span>}
-					value={counts ? counts.activeRunners : "-"}
-					hint={`启用路由规则：${counts ? counts.activeRules : "-"} 条`}
-				/>
-				<KpiCard
-					label={<span>任务队列</span>}
-					value={counts ? counts.pendingTasks + counts.leasedTasks : "-"}
-					hint={counts ? `已完成 ${counts.completedTasks} · 失败 ${counts.failedTasks}` : "按授权客户范围统计"}
-				/>
-			</KpiGrid>
-
-			<Tabs
-				activeKey={activeTab}
-				onChange={setActiveTab}
-				items={[
-					{
-						key: "gates",
-						label: `门禁待办${totalPendingGateTodos > 0 ? ` (${totalPendingGateTodos})` : ""}`,
-						children: (
-							<GateTodoTab canApprove={canApprove} canDecideGate={canDecideGate} onDecisionDone={loadOverview} />
-						),
-					},
-					{
-						key: "missions",
-						label: `总控 Mission${activeMissionsCount > 0 ? ` (${activeMissionsCount})` : ""}`,
-						children: <MissionsTab project={project} onChanged={loadOverview} />,
-					},
-					{
-						key: "vault",
-						label: `知识库 Vault${counts?.vaultNotes ? ` (${counts.vaultNotes})` : ""}`,
-						children: <VaultTab project={project} onChanged={loadOverview} />,
-					},
-					{
-						key: "browser",
-						label: `浏览器采样${counts?.browserCaptures ? ` (${counts.browserCaptures})` : ""}`,
-						children: <BrowserCaptureTab project={project} />,
-					},
-					{
-						key: "comments",
-						label: `读者评论闭环${counts?.openComments ? ` (${counts.openComments})` : ""}`,
-						children: <CommentsWorkflowTab project={project} onChanged={loadOverview} />,
-					},
-					{
-						key: "verifications",
-						label: `自动复测验证${counts?.activeVerifications ? ` (${counts.activeVerifications})` : ""}`,
-						children: (
-							<AutoVerificationTab project={project} initialData={initialVerificationData} onChanged={loadOverview} />
-						),
-					},
-					{
-						key: "tasks",
-						label: "任务与运行记录",
-						children: <TasksTab project={project} onChanged={loadOverview} />,
-					},
-					{
-						key: "agents",
-						label: "Agent 与本地 Runner",
-						children: <AgentsAndRunnersTab overview={overview} onChanged={loadOverview} />,
-					},
-					{
-						key: "rules",
-						label: "事件路由规则",
-						children: <RoutingRulesTab project={project} onChanged={loadOverview} />,
-					},
-				]}
-			/>
+			)}
 		</Page>
 	);
 }

@@ -130,20 +130,30 @@ export function CustomerKnowledge({ project }: { project: Project }) {
 		<Page
 			title="客户知识资产"
 			eyebrow="客户知识资产"
+			description="管理本客户经核实的产品资料、案例与参数；跨客户通用题库见「问题知识库」，三层 Markdown 知识库见「Agent 协作 · 知识库 Vault」。"
 			className="content-operations"
 			breadcrumb={project.name}
 			extra={
-				<Button
-					permission="knowledge.assets.manage"
-					icon={<IconPlus size={16} />}
-					onClick={() => {
-						form.resetFields();
-						form.setFieldValue("kind", "product");
-						setEditing("new");
-					}}
-				>
-					新建资料
-				</Button>
+				<div className="actions">
+					<Button
+						permission="page.agent_platform"
+						variant="secondary"
+						onClick={() => navigation.openAgentSection("vault")}
+					>
+						打开知识库 Vault
+					</Button>
+					<Button
+						permission="knowledge.assets.manage"
+						icon={<IconPlus size={16} />}
+						onClick={() => {
+							form.resetFields();
+							form.setFieldValue("kind", "product");
+							setEditing("new");
+						}}
+					>
+						新建资料
+					</Button>
+				</div>
 			}
 		>
 			<FilterBar>

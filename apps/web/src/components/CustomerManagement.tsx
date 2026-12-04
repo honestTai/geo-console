@@ -56,9 +56,8 @@ export function CustomerManagement({
 	}
 	return (
 		<Page
-			eyebrow="机构管理"
+			eyebrow="系统管理"
 			title="客户管理"
-			breadcrumb={organizationName}
 			extra={
 				<Button permission="project.create" icon={<IconPlus size={17} />} onClick={() => setCreating(true)}>
 					新建客户
@@ -112,7 +111,7 @@ export function CustomerManagement({
 				dataSource={customers.items}
 				loading={customers.loading}
 				pagination={false}
-				locale={{ emptyText: search ? "没有找到匹配的客户" : "当前机构下暂无可访问客户" }}
+				locale={{ emptyText: search ? "没有找到匹配的客户" : "当前工作区暂无可访问客户" }}
 				columns={[
 					{
 						title: "客户名称",

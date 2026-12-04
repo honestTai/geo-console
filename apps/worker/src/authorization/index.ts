@@ -40,7 +40,6 @@ export function assertDecision(decision: Decision): void {
 export async function evaluateRequest(database: Database, principal: Principal, method: string, path: string) {
 	const systemBoundary =
 		path.startsWith("/api/rbac/configuration") ||
-		path.startsWith("/api/organizations") ||
 		path === "/api/rbac/catalog" ||
 		(path.startsWith("/api/rbac/roles") && method !== "GET") ||
 		/^\/api\/users\/[^/]+\/access$/.test(path);

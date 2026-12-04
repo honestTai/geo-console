@@ -2,7 +2,7 @@
 
 ## 多 Agent 平台契约（P1–P6）
 
-- 隔离边界：`0032-0036` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；其余任务、Mission、门禁、Vault、浏览器采样、读者评论与自动复测表均带 `project_id`（有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束）。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
+- 隔离边界：`0037_single_workspace_no_multitenant.sql` 移除多租户管理页面、`/api/organizations*` 路由与“机构授权上限”，开源版固定在单工作区 `'default'` 下运行，业务数据严格按 `project_id` 与 `principal.projects`（`all_projects` / `user_project_access`）隔离。`0032-0036` 的任务、Mission、门禁、Vault、浏览器采样、读者评论与自动复测表均带 `project_id`（有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束）。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
 - 模型、主控与人工门禁：平台不选模型，`declared_model` 与 `reported_usage` 仅为自报记录，未上报保持 `null`。新增 Agent 须人工批准；`orchestrate` 仅 `master_agent_id` 可领取。Mission 计划、业务门禁、公开知识核准与对外评论回复只能由人工裁决放行并记 `decision_records`。
 - 结构化知识库 Vault（`0035`）：服务端数据库为事实源，本地 `0444` Markdown 为只读镜像；`raw` 层只追加不可改，`wiki` 层校验 `parent_revision` 并执行服务端三档审批（对外公开事实必须人工核准才置 `usable_for_public=true`）；笔记更新/撤回/过期后，引用旧修订的 `agent_task_artifacts`、`reply_drafts` 与 `article_quality` 均失效。
 - 独立浏览器采样（`0036`，`geo.browser-capture.v1`）：`consumer_app_equivalent=false` 且 `comparableToApiBatches=false`，与 `query_captures/experiment_batches/metric_snapshots` 严格物理与计算隔离。仅允许 `127.0.0.1/localhost` 回环 CDP、禁止传入任何 Cookie/密码/Token 键、遇验证码必须如实报 `captcha_required` 停机，支持 `dryRun` 预检并执行平台日上限，原始 `browser_captures` 不可改删。

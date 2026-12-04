@@ -15,8 +15,8 @@ import {
 	type VerificationStatusView,
 } from "../components/AgentPlatform";
 import { formatIsolationSummary, formatTaskBudgetSummary } from "../components/AgentPlatformMissions";
-import { managementViews, type UserIdentity } from "../types";
-import { views } from "./workspace-views";
+import { managementViews, systemManagementViews, type UserIdentity } from "../types";
+import { agentSectionItems, views } from "./workspace-views";
 
 const mockState = vi.hoisted(() => ({
 	error: null as Error | null,
@@ -413,5 +413,28 @@ describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
 			verifyData,
 		);
 		expect(verifyAdminHtml).toContain("立即发起同配置复测");
+	});
+
+	it("方案 B 三空间与单工作区模式：移除多租户导航，Agent 协作空间由左侧 3 组 9 项子导航驱动并展示 Runner 启动命令", () => {
+		expect(views.some((item) => (item.id as string) === "organizations")).toBe(false);
+		expect(managementViews.includes("organizations" as never)).toBe(false);
+		expect(systemManagementViews.includes("organizations" as never)).toBe(false);
+		expect(agentSectionItems).toHaveLength(9);
+		expect([...new Set(agentSectionItems.map((item) => item.group))]).toEqual([
+			"审批与总控",
+			"知识与业务闭环",
+			"执行与运维",
+		]);
+
+		const agentsHtml = renderToStaticMarkup(
+			<AccessContext.Provider value={{ permissions: ["page.agent_platform"], isSuperAdmin: false } as UserIdentity}>
+				<AgentPlatform initialOverview={sampleOverview} controlledSection="agents" />
+			</AccessContext.Provider>,
+		);
+		expect(agentsHtml).toContain("Agent 与本地 Runner");
+		expect(agentsHtml).toContain("本机 Runner 快速接入命令");
+		expect(agentsHtml).toContain("corepack pnpm --filter @geo/runner start");
+		expect(agentsHtml).toContain("ap-compact-status");
+		expect(agentsHtml).not.toContain("ant-tabs-nav");
 	});
 });

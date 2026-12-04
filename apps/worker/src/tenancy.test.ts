@@ -1,107 +1,92 @@
 import { migrateDatabase, openMemoryDatabase } from "@geo/core";
 import { describe, expect, it } from "vitest";
-import {
-	canAccessProject,
-	canReadArtifact,
-	createOrganization,
-	requestResourceOrganization,
-	requestResourceScope,
-} from "./tenancy";
+import { canAccessProject, canReadArtifact, requestResourceOrganization, requestResourceScope } from "./tenancy";
 
-describe("多租户资源隔离", () => {
-	it("解析资源归属并拒绝其他租户的证据对象", async () => {
+describe("单工作区客户项目资源隔离", () => {
+	it("解析资源归属并按客户访问范围隔离证据对象", async () => {
 		const database = openMemoryDatabase();
 		try {
 			await migrateDatabase(database);
-			const tenant = await createOrganization(database, { name: "租户二" });
 			await database.query(
 				`INSERT INTO projects (id,organization_id,name,website_url,domain,region,language,status)
-				 VALUES ('tenant-project',$1,'租户客户','https://tenant.example','tenant.example','中国','zh-CN','active')`,
-				[tenant.id],
+				 VALUES ('project-alpha','default','客户甲','https://alpha.example','alpha.example','中国','zh-CN','active'),
+				        ('project-beta','default','客户乙','https://beta.example','beta.example','中国','zh-CN','active')`,
 			);
 			await database.query(
 				`INSERT INTO report_snapshots
 				 (id,organization_id,project_id,report_type,schema_version,title,payload,payload_hash,pdf_artifact_key,word_artifact_key)
-				 VALUES ('tenant-report',$1,'tenant-project','quick_audit','test','报告','{}'::jsonb,'hash','reports/tenant.pdf','reports/tenant.docx')`,
-				[tenant.id],
+				 VALUES ('alpha-report','default','project-alpha','quick_audit','test','报告','{}'::jsonb,'hash','reports/alpha.pdf','reports/alpha.docx')`,
 			);
-			expect(await requestResourceOrganization(database, "/api/reports/tenant-report/pdf")).toBe(tenant.id);
-			expect(await canReadArtifact(database, "default", "reports/tenant.pdf", true, [])).toBe(false);
-			expect(await canReadArtifact(database, tenant.id, "reports/tenant.docx", true, [])).toBe(true);
-			expect(await canReadArtifact(database, tenant.id, "reports/tenant.pdf", false, [])).toBe(false);
+			expect(await requestResourceOrganization(database, "/api/reports/alpha-report/pdf")).toBe("default");
+			expect(await canReadArtifact(database, "default", "reports/alpha.pdf", true, [])).toBe(true);
+			expect(await canReadArtifact(database, "default", "reports/alpha.docx", false, ["project-alpha"])).toBe(true);
+			expect(await canReadArtifact(database, "default", "reports/alpha.pdf", false, ["project-beta"])).toBe(false);
+			expect(await canReadArtifact(database, "default", "reports/alpha.pdf", false, [])).toBe(false);
 		} finally {
 			await database.close();
 		}
 	});
 
-	it("每一类带 id 的资源接口都能解析到机构与客户，供请求边界做机构-客户隔离", async () => {
+	it("每一类带 id 的资源接口都能解析到客户项目，供请求边界做客户隔离", async () => {
 		const database = openMemoryDatabase();
 		try {
 			await migrateDatabase(database);
-			const tenant = await createOrganization(database, { name: "租户二" });
 			await database.query(
 				`INSERT INTO projects (id,organization_id,name,website_url,domain,region,language,status)
-				 VALUES ('tenant-project',$1,'租户客户','https://tenant.example','tenant.example','中国','zh-CN','active')`,
-				[tenant.id],
+				 VALUES ('project-alpha','default','客户甲','https://alpha.example','alpha.example','中国','zh-CN','active')`,
 			);
 			await database.query(
 				`INSERT INTO experiment_batches (id,project_id,kind,config,config_hash)
-				 VALUES ('tenant-batch','tenant-project','baseline','{}'::jsonb,'hash')`,
+				 VALUES ('alpha-batch','project-alpha','baseline','{}'::jsonb,'hash')`,
 			);
 			await database.query(
 				`INSERT INTO agent_runs (id,organization_id,project_id,batch_id,purpose,status,model,prompt_version)
-				 VALUES ('tenant-run',$1,'tenant-project','tenant-batch','diagnosis','queued','gpt-5.5','v1')`,
-				[tenant.id],
+				 VALUES ('alpha-run','default','project-alpha','alpha-batch','diagnosis','queued','gpt-5.5','v1')`,
 			);
 			await database.query(
 				`INSERT INTO drift_alerts (id,project_id,batch_id,provider_id,metric,severity)
-				 VALUES ('tenant-alert','tenant-project','tenant-batch','kimi_api','brandMentionRate','warning')`,
+				 VALUES ('alpha-alert','project-alpha','alpha-batch','kimi_api','brandMentionRate','warning')`,
 			);
 			await database.query(
 				`INSERT INTO report_snapshots (id,organization_id,project_id,report_type,schema_version,title,payload,payload_hash)
-				 VALUES ('tenant-report',$1,'tenant-project','quick_audit','test','报告','{}'::jsonb,'hash')`,
-				[tenant.id],
+				 VALUES ('alpha-report','default','project-alpha','quick_audit','test','报告','{}'::jsonb,'hash')`,
 			);
 			await database.query(
 				`INSERT INTO report_shares (id,report_id,token_hash,expires_at)
-				 VALUES ('tenant-share','tenant-report','token-hash',now()+interval '1 day')`,
+				 VALUES ('alpha-share','alpha-report','token-hash',now()+interval '1 day')`,
 			);
 			await database.query(
-				`INSERT INTO agent_sessions (id,organization_id,project_id,title) VALUES ('tenant-session',$1,'tenant-project','会话')`,
-				[tenant.id],
+				`INSERT INTO agent_sessions (id,organization_id,project_id,title) VALUES ('alpha-session','default','project-alpha','会话')`,
 			);
 			await database.query(
 				`INSERT INTO optimization_articles (id,organization_id,project_id,recommendation_title,title)
-				 VALUES ('tenant-article',$1,'tenant-project','建议','文章')`,
-				[tenant.id],
+				 VALUES ('alpha-article','default','project-alpha','建议','文章')`,
 			);
 			await database.query(
 				`INSERT INTO remediation_tasks (id,project_id,title,detail,priority,expected_metric,acceptance_criteria)
-				 VALUES ('tenant-task','tenant-project','任务','详情','high','提及率','验收')`,
+				 VALUES ('alpha-task','project-alpha','任务','详情','high','提及率','验收')`,
 			);
 			const paths = [
-				"/api/projects/tenant-project",
-				"/api/projects/tenant-project/attribution",
-				"/api/batches/tenant-batch/report",
-				"/api/agent-runs/tenant-run/approve",
-				"/api/drift-alerts/tenant-alert/acknowledge",
-				"/api/reports/tenant-report/export.csv",
-				"/api/report-shares/tenant-share",
-				"/api/workbench/sessions/tenant-session/events",
-				"/api/articles/tenant-article/regenerate",
-				"/api/tasks/tenant-task/verify",
+				"/api/projects/project-alpha",
+				"/api/projects/project-alpha/attribution",
+				"/api/batches/alpha-batch/report",
+				"/api/agent-runs/alpha-run/approve",
+				"/api/drift-alerts/alpha-alert/acknowledge",
+				"/api/reports/alpha-report/export.csv",
+				"/api/report-shares/alpha-share",
+				"/api/workbench/sessions/alpha-session/events",
+				"/api/articles/alpha-article/regenerate",
+				"/api/tasks/alpha-task/verify",
 			];
 			for (const path of paths)
 				expect(await requestResourceScope(database, path), path).toEqual({
-					organizationId: tenant.id,
-					projectId: "tenant-project",
+					organizationId: "default",
+					projectId: "project-alpha",
 				});
-			// 不存在的资源解析为 null，请求边界按 404 处理，不泄露其他机构是否存在该 id
 			expect(await requestResourceScope(database, "/api/projects/missing")).toBeNull();
-			// 机构内还可以限定客户范围；超管与“全部客户”成员不受限
-			expect(canAccessProject("tenant-project", true, [])).toBe(true);
-			expect(canAccessProject("tenant-project", false, ["tenant-project"])).toBe(true);
-			expect(canAccessProject("tenant-project", false, ["other-project"])).toBe(false);
+			expect(canAccessProject("project-alpha", true, [])).toBe(true);
+			expect(canAccessProject("project-alpha", false, ["project-alpha"])).toBe(true);
+			expect(canAccessProject("project-alpha", false, ["other-project"])).toBe(false);
 		} finally {
 			await database.close();
 		}

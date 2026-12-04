@@ -1061,7 +1061,7 @@ export function Workbench({
 					aria-label="发送"
 				/>
 			</div>
-			{(!session || ["done", "failed"].includes(session.status)) && (
+			{!session && (
 				<div className="wb-new-settings">
 					<span className="wb-setting">
 						模型
@@ -1320,7 +1320,13 @@ export function Workbench({
 		);
 
 	return (
-		<Page breadcrumb={project.name} eyebrow="AI 工作台" title="AI 工作台" className="wb-page">
+		<Page
+			breadcrumb={project.name}
+			eyebrow="AI 工作台"
+			title="AI 工作台"
+			description="面向当前客户的内置 HRouter 单项目对话助手；多外部 CLI Agent、Vault 与本地 Runner 编排请使用顶部「Agent 协作」空间。"
+			className="wb-page"
+		>
 			<div className="wb-layout">
 				{sidebar}
 				<section className="wb-main">{main}</section>

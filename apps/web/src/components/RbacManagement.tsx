@@ -154,7 +154,7 @@ export function PermissionChecklist({
 			<div className="permission-tree-toolbar">
 				<span>
 					已选 {selectedSet.size}/{total}
-					{dormantKeys.length ? ` · ${dormantKeys.length} 项权限被机构上限暂时禁用，保留角色配置` : ""}
+					{dormantKeys.length ? ` · ${dormantKeys.length} 项权限当前已停用，保留角色配置` : ""}
 				</span>
 				<Button variant="link" size="small" onClick={() => onChange([...dormantKeys, ...allKeys])}>
 					全选
@@ -180,11 +180,10 @@ export function PermissionChecklist({
 	);
 }
 
-export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; onOpenMembers?: () => void }) {
+export function RbacManagement({ onOpenMembers }: { user?: UserIdentity; onOpenMembers?: () => void }) {
 	const { message } = App.useApp();
-	const [tab, setTab] = useState<"organization" | "roles" | "users" | "configuration">("organization");
+	const [tab, setTab] = useState<"roles" | "users" | "configuration">("roles");
 	const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
-	const [organizationKeys, setOrganizationKeys] = useState<string[]>([]);
 	const [rolesPage, setRolesPage] = useState<Paginated<RoleRecord>>({
 		items: [],
 		page: 1,
@@ -226,11 +225,8 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 
 	const currentPages = useRef({ roles: 1, users: 1, projects: 1 });
 	const loadCatalog = useCallback(async () => {
-		const result = await api<{ permissions: PermissionRecord[]; organizationPermissionKeys: string[] }>(
-			"/api/rbac/catalog",
-		);
+		const result = await api<{ permissions: PermissionRecord[] }>("/api/rbac/catalog");
 		setPermissions(result.permissions);
-		setOrganizationKeys(result.organizationPermissionKeys);
 	}, []);
 	const loadRoles = useCallback(
 		async (page = currentPages.current.roles) => {
@@ -269,23 +265,7 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 	useEffect(() => {
 		void reload();
 	}, [reload]);
-	const rolePermissions = permissions.filter(
-		(permission) => !permission.system_only && organizationKeys.includes(permission.key),
-	);
-
-	async function saveOrganizationPermissions() {
-		setBusy(true);
-		setError(null);
-		try {
-			await put(`/api/organizations/${user.organizationId}/permissions`, { permissionKeys: organizationKeys });
-			message.success("机构授权已保存");
-			await reload();
-		} catch (reason) {
-			setError(reason instanceof Error ? reason.message : "机构授权保存失败");
-		} finally {
-			setBusy(false);
-		}
-	}
+	const rolePermissions = permissions.filter((permission) => !permission.system_only && permission.enabled !== false);
 
 	async function saveRole() {
 		setBusy(true);
@@ -346,8 +326,8 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 		<Page
 			className="rbac-management"
 			eyebrow="权限配置"
-			title="角色与授权"
-			description="权限 = 机构授权上限 ∩ 角色权限并集，再按客户范围收窄。"
+			title="角色与客户权限"
+			description="按角色功能权限与成员可访问的客户列表做细粒度隔离（单工作区开源模式，无需配置多租户）。"
 		>
 			{error && <Alert type="error" showIcon title={error} />}
 			<Tabs
@@ -355,40 +335,13 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 				onChange={(key) => setTab(key as typeof tab)}
 				items={[
 					{
-						key: "configuration",
-						label: "授权引擎",
-						children: <AuthorizationConfiguration permissions={permissions} onChanged={reload} />,
-					},
-					{
-						key: "organization",
-						label: "机构授权",
-						children: (
-							<div className="rbac-section">
-								<header>
-									<div>
-										<h3>{user.organizationName}</h3>
-										<p>超管决定该机构最多可使用的页面和功能；角色不能越过这里的上限。</p>
-									</div>
-									<Button busy={busy} onClick={() => void saveOrganizationPermissions()}>
-										保存机构授权
-									</Button>
-								</header>
-								<PermissionChecklist
-									permissions={permissions.filter((permission) => !permission.system_only)}
-									selected={organizationKeys}
-									onChange={setOrganizationKeys}
-								/>
-							</div>
-						),
-					},
-					{
 						key: "roles",
 						label: "角色权限",
 						children: (
 							<div className="rbac-split">
 								<section className="rbac-list">
 									<header>
-										<h3>机构角色</h3>
+										<h3>角色列表</h3>
 										<Button
 											variant="secondary"
 											icon={<IconPlus size={16} />}
@@ -475,12 +428,12 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 					},
 					{
 						key: "users",
-						label: "用户与客户范围",
+						label: "成员与客户范围",
 						children: (
 							<div className="rbac-split">
 								<section className="rbac-list">
 									<header>
-										<h3>机构用户</h3>
+										<h3>成员列表</h3>
 										{onOpenMembers && (
 											<Button variant="secondary" size="small" onClick={onOpenMembers}>
 												添加 / 恢复成员
@@ -537,7 +490,7 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 												}
 											/>
 											<div className="scope-toggle">
-												<span>可访问机构下全部客户</span>
+												<span>可访问全部客户</span>
 												<Switch checked={allProjects} onChange={setAllProjects} />
 											</div>
 											{!allProjects && (
@@ -575,6 +528,11 @@ export function RbacManagement({ user, onOpenMembers }: { user: UserIdentity; on
 								</section>
 							</div>
 						),
+					},
+					{
+						key: "configuration",
+						label: "授权引擎",
+						children: <AuthorizationConfiguration permissions={permissions} onChanged={reload} />,
 					},
 				]}
 			/>

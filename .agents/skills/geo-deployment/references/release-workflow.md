@@ -8,7 +8,7 @@
 
 ## 完整开源发行
 
-项目自有代码采用 AGPL-3.0-only，完整 Web/API/Worker/Runner/package/桌面及迁移源码公开。执行 `corepack pnpm test:source` 与 `corepack pnpm export-source output/<新目录>`，核对不含密钥、日志、运行数据和 Git 历史后生成同版源码 ZIP 至 `landing/source/`。官网、登录/账号区提供免费源码入口；官方体验地址不放在官网、帮助 HTML/PDF 或 README。帮助必须为新版 27 章与 26 张 current 截图。后续继续走下述同一服务器发行流程，详见 `docs/public-distribution.md`。
+项目自有代码采用 AGPL-3.0-only，完整 Web/API/Worker/Runner/package/桌面及迁移源码公开。执行 `corepack pnpm test:source` 与 `corepack pnpm export-source output/<新目录>`，核对不含密钥、日志、运行数据和 Git 历史后生成同版源码 ZIP 至 `landing/source/`。官网、登录/账号区提供免费源码入口；官方体验地址不放在官网、帮助 HTML/PDF 或 README。帮助必须为新版 26 章与 25 张 current 截图。后续继续走下述同一服务器发行流程，详见 `docs/public-distribution.md`。
 
 ## 1. 单一发布流程
 

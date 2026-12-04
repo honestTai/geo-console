@@ -226,19 +226,6 @@ export const definitions: Partial<Record<View, Definition>> = {
 			{ label: "撤销授权", status: "已撤销" },
 		],
 	},
-	organizations: {
-		title: "多租户管理",
-		create: "新建机构",
-		fields: [
-			{ key: "admin", label: "管理员" },
-			{ key: "notes", label: "机构说明", multiline: true },
-		],
-		actions: [
-			{ label: "进入机构", status: "当前机构" },
-			{ label: "封禁", status: "已封禁" },
-			{ label: "恢复", status: "正常" },
-		],
-	},
 };
 export function exportRecords(name: string, rows: DemoRecord[]) {
 	const href = URL.createObjectURL(

@@ -34,7 +34,6 @@ import {
 	logout,
 	resetMemberPassword,
 	restoreUser,
-	selectOrganization,
 } from "./auth";
 import { actorFromIdentity, authorizeArtifact, authorizeRequest, principalForIdentity } from "./authorization";
 import {
@@ -81,7 +80,6 @@ import {
 	getDynamicNavigation,
 	getRbacCatalog,
 	listRoles,
-	updateOrganizationPermissions,
 	updateRole,
 	updateUserAccess,
 } from "./rbac";
@@ -123,7 +121,7 @@ import {
 	verifyTask,
 } from "./service";
 import { applyServiceLogRetention, getServiceLogs, getServiceLogsCsv } from "./service-log-proxy";
-import { canAccessProject, createOrganization, listOrganizations, setOrganizationStatus } from "./tenancy";
+import { canAccessProject } from "./tenancy";
 import { HttpInputError, json, readJson } from "./utils";
 import { getWebSearchTestStatus, listWebSearchEvidencePage, testWebSearch } from "./web-search";
 import { getEvidenceReference, getWebsiteEvidence } from "./website-evidence";
@@ -1052,10 +1050,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 		await logout(database, request, response);
 		return json(response, 200, { loggedOut: true });
 	}
-	if (path === "/api/organizations/select" && request.method === "POST") {
-		const body = z.object({ organizationId: z.string().trim().min(1) }).parse(await readJson(request));
-		return json(response, 200, { user: await selectOrganization(database, response, identity, body.organizationId) });
-	}
 	if (path === "/api/rbac/navigation" && request.method === "GET") {
 		const isDesktop = request.headers["x-geo-client"] === "desktop";
 		return json(
@@ -1065,31 +1059,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 		);
 	}
 	await authorizeRequest(database, await principalForIdentity(database, identity), request.method ?? "GET", path);
-	if (path === "/api/organizations" && request.method === "GET") {
-		if (!identity.isSuperAdmin) return json(response, 403, { error: "只有系统超管可以查看全部机构" });
-		return json(response, 200, await listOrganizations(database, parsePagination(requestUrl)));
-	}
-	if (path === "/api/organizations" && request.method === "POST") {
-		if (!identity.isSuperAdmin) return json(response, 403, { error: "只有系统超管可以创建机构" });
-		const value = await createOrganization(database, await readJson(request), identity.id);
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 201, value);
-	}
-	const organizationPermissions = routeMatch(path, /^\/api\/organizations\/([^/]+)\/permissions$/);
-	if (organizationPermissions && request.method === "PUT") {
-		if (!identity.isSuperAdmin) return json(response, 403, { error: "只有系统超管可以配置机构授权" });
-		const body = z.object({ permissionKeys: z.array(z.string()) }).parse(await readJson(request));
-		await updateOrganizationPermissions(database, organizationPermissions[0], body.permissionKeys, identity.id);
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 200, { saved: true });
-	}
-	const organizationStatus = routeMatch(path, /^\/api\/organizations\/([^/]+)\/status$/);
-	if (organizationStatus && request.method === "PUT") {
-		if (!identity.isSuperAdmin) return json(response, 403, { error: "只有系统超管可以封禁或解封机构" });
-		await setOrganizationStatus(database, organizationStatus[0], await readJson(request));
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 200, { saved: true });
-	}
 	if (path.startsWith("/api/rbac/configuration")) {
 		const actor = actorFromIdentity(identity);
 		await requireSystemAdministrator(database, actor, identity.organizationId);

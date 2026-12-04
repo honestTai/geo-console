@@ -55,20 +55,23 @@
 }
 .operations-strip {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 24px;
-	margin: 0 0 28px;
+	grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+	gap: 14px;
+	margin: 0 0 22px;
 }
 .operations-item {
 	min-width: 0;
 	text-align: left;
-	padding: 20px 24px;
-	min-height: 94px;
+	padding: 16px 18px;
+	min-height: 82px;
 	border: 1px solid var(--line);
-	border-radius: 8px;
+	border-radius: 10px;
 	background: var(--surface);
 	box-shadow: var(--shadow-1);
 	cursor: pointer;
+	transition:
+		border-color var(--ease),
+		box-shadow var(--ease);
 }
 .operations-item:hover {
 	border-color: var(--brand);

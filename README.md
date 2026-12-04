@@ -59,7 +59,7 @@ flowchart LR
 | **Knowledge Vault** | **Remediation center** |
 | ![Knowledge Vault](landing/help/assets/current/agent-vault.jpg) | ![Remediation center](landing/help/assets/current/remediation.jpg) |
 
-Screenshots show the actual interface (updated December 4, 2026), with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [27-chapter illustrated user guide](docs/user-guide.md).
+Screenshots show the actual interface (updated December 4, 2026), with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [26-chapter illustrated user guide](docs/user-guide.md).
 
 ## 🧩 Capabilities
 
@@ -73,13 +73,13 @@ Screenshots show the actual interface (updated December 4, 2026), with sensitive
 | Content operations | Maintain immutable customer knowledge revisions, adaptive article versions, independent editorial & quality review, and manual publication receipts |
 | Multi-Agent Collaboration Platform (P1–P6) | Pluggable CLI agents (ACP / `cli-exec` / builtin), local Runner (`@geo/runner`) with T2 isolation, Master Mission plan confirmation, Obsidian-style 3-layer Knowledge Vault, isolated browser capture (`geo.browser-capture.v1`), comment reply workflow with Vault precipitation, and verified-receipt auto-retest |
 | Retesting and reports | Reuse the exact frozen baseline configuration; freeze report snapshots and export online reports, Chinese PDF, Word, and attribution comparisons |
-| Team collaboration & RBAC V2 | Database-driven authorization kernel with organization caps, custom roles, client scopes, audit logs, and dedicated structured Log Service |
+| Team collaboration & RBAC V2 | Single-workspace open-source mode with database-driven authorization kernel, custom roles, per-client project isolation, audit logs, and dedicated structured Log Service |
 
 The Yuanbao channel combines Yuanbao search sources with Hunyuan synthesis. Reusing sampling configuration reduces condition differences; it does not independently establish the causal effect of content changes.
 
 ## 🤖 Multi-Agent Collaboration Platform
 
-ZZ Geo includes a complete organization-scoped multi-agent orchestration layer (P0–P6) built directly on the database queue and RBAC V2 kernel:
+ZZ Geo includes a complete multi-agent orchestration layer (P0–P6) integrated with per-client project isolation, RBAC V2, immutable evidence boundaries, and a clean 3-space UI (**Client Workspace / Agent Collaboration / System Admin**):
 
 - **Agent-agnostic CLI integration**: Connect Claude Code, Codex CLI, DeepSeek Harness, or custom CLI agents via **ACP (stdio JSON-RPC)** or **`cli-exec`**. The platform never selects models for agents—each agent uses its own model and self-reports metadata.
 - **Controlled MCP Gateway & T2 Isolation**: Local `@geo/runner` nodes long-poll outbound over HTTPS, isolate T2 processes (`0700` workdir, stripped host secrets, optional OS user / macOS Seatbelt sandbox), and expose only capability-scoped MCP tools with `(run_id, tool_call_id)` idempotency and per-task circuit-breaker budgets.
@@ -134,7 +134,7 @@ Startup prints the local workbench address on port 3000 (`http://127.0.0.1:3000/
 
 ### Local Runner & macOS Desktop Client
 
-- **Start a local Runner node** (after issuing a runner token in **Agent Control Center → Agents & Runners**):
+- **Start a local Runner node** (after issuing a runner token and copying the one-click command in **Agent Collaboration → Agents & Runners**):
 
 ```bash
 GEO_API_URL="http://127.0.0.1:3010" \
@@ -156,7 +156,7 @@ See [deployment](docs/deployment.md) for server installation, backups, updates, 
 
 Detailed guides are primarily in Chinese; use the language switch for the original project introduction.
 
-- **[User guide](docs/user-guide.md)**: completely rewritten **27 chapters** and **26 actual interface screenshots** (also generated into `landing/help/index.html` and A4 PDF).
+- **[User guide](docs/user-guide.md)**: completely rewritten **26 chapters** and **25 actual interface screenshots** (also generated into `landing/help/index.html` and A4 PDF).
 - **[Multi-Agent Platform Design](docs/multi-agent-platform-design.md)**: full P0–P6 blueprint, ACP/MCP gateway, T2 isolation, Vault, browser capture, comment loop, and auto-verification.
 - **[Architecture](docs/architecture.md)**: services, evidence, and data boundaries.
 - **[Capability matrix](docs/capability-matrix.md)**: implemented module inventory and verification boundaries.

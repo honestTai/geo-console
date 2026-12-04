@@ -115,6 +115,91 @@
 	gap: var(--space-2);
 }
 
+.agent-platform-page .ap-page-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.agent-platform-page .ap-compact-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 20px;
+	padding: 10px 16px;
+	margin-bottom: 18px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--surface);
+	font-size: 12.5px;
+	color: var(--ink-3);
+}
+
+.agent-platform-page .ap-compact-status strong {
+	color: var(--ink);
+	font-weight: 650;
+	margin-left: 4px;
+}
+
+.agent-platform-page .ap-quickstart-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 16px 20px;
+	margin: 18px 0 6px;
+	border: 1px solid var(--brand-line, #bfdbfe);
+	border-radius: 10px;
+	background: var(--brand-soft, #eff6ff);
+}
+
+.agent-platform-page .ap-quickstart-banner strong {
+	display: block;
+	font-size: 14px;
+	color: var(--ink);
+	margin-bottom: 4px;
+}
+
+.agent-platform-page .ap-quickstart-banner p {
+	margin: 0;
+	font-size: 12.5px;
+	color: var(--ink-2);
+}
+
+.agent-platform-page .ap-section-viewport {
+	margin-top: 8px;
+}
+
+.agent-platform-page .ap-runner-cmd-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.agent-platform-page .ap-runner-cmd-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.agent-platform-page .ap-runner-guide {
+	padding: 14px 16px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--surface);
+}
+
+.agent-platform-page .ap-runner-guide-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--ink);
+}
+
 @media (max-width: 600px) {
 	.agent-platform-page .ap-form-grid {
 		grid-template-columns: 1fr;
