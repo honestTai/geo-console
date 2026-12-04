@@ -365,6 +365,7 @@ export async function handleAgentPlatformRoutes(
 			return true;
 		}
 		if (method === "POST") {
+			const viaMcpClient = String(request.headers["x-geo-client"] ?? "").toLowerCase() === "mcp";
 			json(
 				response,
 				201,
@@ -374,6 +375,7 @@ export async function handleAgentPlatformRoutes(
 					null,
 					await readJson(request, 256 * 1024),
 					actor,
+					{ viaMcpClient },
 				),
 			);
 			return true;
@@ -391,6 +393,7 @@ export async function handleAgentPlatformRoutes(
 			return true;
 		}
 		if (method === "POST" && action === "revisions") {
+			const viaMcpClient = String(request.headers["x-geo-client"] ?? "").toLowerCase() === "mcp";
 			json(
 				response,
 				200,
@@ -400,6 +403,7 @@ export async function handleAgentPlatformRoutes(
 					noteId,
 					await readJson(request, 256 * 1024),
 					actor,
+					{ viaMcpClient },
 				),
 			);
 			return true;

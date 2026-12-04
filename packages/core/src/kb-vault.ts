@@ -28,6 +28,7 @@ export type ProposeKbRevisionInput = {
 	parentRevision?: number | null;
 	usableForPublic?: boolean;
 	allowHumanDirectPublicApproval?: boolean;
+	createGateOnPending?: boolean;
 	author: KbAuthor;
 };
 
@@ -505,14 +506,14 @@ export async function proposeKbNoteRevision(
 		}
 
 		const gateId =
-			!outcome.merged && input.author.kind === "agent"
+			!outcome.merged && (input.author.kind === "agent" || input.createGateOnPending)
 				? await requestAgentGate(tx, {
 						organizationId: input.organizationId,
 						projectId,
 						missionId: input.author.missionId ?? null,
 						taskId: input.author.taskId ?? null,
 						runId: input.author.runId ?? null,
-						requestedByAgentId: input.author.id,
+						requestedByAgentId: input.author.kind === "agent" ? input.author.id : null,
 						category: "public_knowledge",
 						title: `知识库高风险修订待审：${title} (v${revision})`,
 						summary: `笔记 ${spec.slug} 请求标记为可对外使用或修改已公开事实，须人工审核批准。`,

@@ -3,6 +3,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
+import { HttpInputError } from "./utils";
 
 export class PublicHttpError extends Error {
 	constructor(
@@ -64,18 +65,21 @@ export async function assertPublicUrl(value: string): Promise<URL> {
 async function publicTarget(value: string, timeoutMs = 10_000): Promise<{ url: URL; address: string }> {
 	const url = new URL(value);
 	if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
-		throw new Error("官网只支持不含凭据的 HTTP 或 HTTPS 地址");
+		throw new HttpInputError("官网只支持不含凭据的 HTTP 或 HTTPS 地址", 400);
 	const host = url.hostname.replace(/^\[|\]$/g, "");
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const addresses = await Promise.race([
 			lookup(host, { all: true }),
 			new Promise<never>((_, reject) => {
-				timer = setTimeout(() => reject(new Error("官网 DNS 解析超时")), Math.max(1, Math.min(10_000, timeoutMs)));
+				timer = setTimeout(
+					() => reject(new HttpInputError("官网 DNS 解析超时", 400)),
+					Math.max(1, Math.min(10_000, timeoutMs)),
+				);
 			}),
 		]);
 		if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address)))
-			throw new Error("不能抓取本机、内网或保留地址");
+			throw new HttpInputError("不能抓取本机、内网或保留地址", 400);
 		return { url, address: addresses[0].address };
 	} finally {
 		clearTimeout(timer);

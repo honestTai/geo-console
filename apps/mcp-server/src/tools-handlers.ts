@@ -22,6 +22,24 @@ async function readWorkflowGuide(): Promise<string> {
 	return readFile(resolve(here, "../SKILL.md"), "utf8");
 }
 
+function buildVaultNoteBody(args: ToolArgs): Record<string, unknown> {
+	const body: Record<string, unknown> = {
+		projectId: args.projectId ?? null,
+		layer: args.layer ?? "wiki",
+		noteType: reqStr.parse(args.noteType),
+		title: reqStr.parse(args.title),
+		contentMarkdown: reqStr.parse(args.contentMarkdown),
+		sources: Array.isArray(args.sources) ? args.sources : [],
+		links: Array.isArray(args.links) ? args.links : [],
+		usableForPublic: Boolean(args.usableForPublic),
+		validUntil: args.validUntil ?? null,
+	};
+	if (typeof args.slug === "string" && args.slug.trim()) body.slug = args.slug.trim();
+	if (args.frontmatter && typeof args.frontmatter === "object") body.frontmatter = args.frontmatter;
+	if (Array.isArray(args.tags)) body.tags = args.tags;
+	return body;
+}
+
 function handleVault(client: GeoApiClient, args: ToolArgs): Promise<unknown> {
 	const action = z.enum(["list", "get", "create", "revise"]).parse(args.action);
 	if (action === "list") {
@@ -41,20 +59,10 @@ function handleVault(client: GeoApiClient, args: ToolArgs): Promise<unknown> {
 	if (action === "get") {
 		return client.request("GET", `/api/agent-platform/vault/notes/${enc(reqStr.parse(args.noteId))}`);
 	}
-	const body: Record<string, unknown> = {
-		projectId: args.projectId ?? null,
-		layer: args.layer ?? "wiki",
-		noteType: reqStr.parse(args.noteType),
-		title: reqStr.parse(args.title),
-		contentMarkdown: reqStr.parse(args.contentMarkdown),
-		sourceRefs: Array.isArray(args.sourceRefs) ? args.sourceRefs : [],
-		linksTo: Array.isArray(args.linksTo) ? args.linksTo : [],
-		usableForPublic: Boolean(args.usableForPublic),
-		validUntil: args.validUntil ?? null,
-	};
+	const body = buildVaultNoteBody(args);
 	if (action === "revise") {
 		const noteId = reqStr.parse(args.noteId);
-		if (args.parentRevisionId) body.parentRevisionId = args.parentRevisionId;
+		if (typeof args.parentRevision === "number") body.parentRevision = args.parentRevision;
 		return client.request("POST", `/api/agent-platform/vault/notes/${enc(noteId)}/revisions`, { body });
 	}
 	return client.request("POST", "/api/agent-platform/vault/notes", { body });
@@ -451,7 +459,16 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
 			query: { ...pageParams.parse(args), status: optStr.parse(args.status) },
 		}),
 	geo_upsert_customer_knowledge: (client, args) => {
-		const { projectId, assetId, ...body } = args;
+		const { projectId, assetId, ...rest } = args;
+		const body: Record<string, unknown> = {
+			title: reqStr.parse(rest.title),
+			kind: z.enum(["product", "case", "fact", "material"]).parse(rest.kind),
+			content: reqStr.parse(rest.content),
+			sourceNote: reqStr.parse(rest.sourceNote),
+		};
+		if (rest.sourceUrl !== undefined) body.sourceUrl = rest.sourceUrl;
+		if (rest.validUntil !== undefined) body.validUntil = rest.validUntil;
+		if (typeof rest.expectedRevision === "number") body.expectedRevision = rest.expectedRevision;
 		if (assetId) return client.request("PUT", `/api/knowledge-assets/${enc(reqStr.parse(assetId))}`, { body });
 		return client.request("POST", `/api/projects/${enc(reqStr.parse(projectId))}/knowledge-assets`, { body });
 	},

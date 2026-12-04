@@ -107,6 +107,27 @@ describe("@geo/mcp-server", () => {
 			publicationOrderId: "pub-1",
 			dryRun: true,
 		});
+		await call("geo_upsert_customer_knowledge", {
+			projectId: "p1",
+			title: "产品规格",
+			kind: "product",
+			content: "实测支持多模型路由。",
+			sourceNote: "官网公开文档核验",
+			sourceUrl: "https://example.com/docs",
+		});
+		await call("geo_search_and_upsert_vault", {
+			action: "create",
+			projectId: "p1",
+			layer: "wiki",
+			noteType: "product",
+			slug: "products/example",
+			title: "公开产品事实",
+			contentMarkdown: "按量计费。",
+			sources: [{ kind: "url", url: "https://example.com", note: "官网" }],
+			links: ["raw/example"],
+			tags: ["pricing"],
+			usableForPublic: true,
+		});
 		const approvals = await call("geo_list_pending_approvals", { projectId: "p1" });
 		expect(approvals.notice).toContain("Dashboard");
 
@@ -114,6 +135,23 @@ describe("@geo/mcp-server", () => {
 		expect(calls.some((c) => c.url.endsWith("/api/projects") && c.method === "POST")).toBe(true);
 		expect(calls.some((c) => c.url.endsWith("/api/agent-platform/browser-captures") && c.method === "POST")).toBe(true);
 		expect(calls.some((c) => c.url.endsWith("/api/agent-platform/comments/threads/t1/drafts"))).toBe(true);
+		expect(
+			calls.some(
+				(c) =>
+					c.url.endsWith("/api/projects/p1/knowledge-assets") &&
+					(c.body as Record<string, unknown>)?.kind === "product" &&
+					(c.body as Record<string, unknown>)?.sourceNote === "官网公开文档核验",
+			),
+		).toBe(true);
+		expect(
+			calls.some(
+				(c) =>
+					c.url.endsWith("/api/agent-platform/vault/notes") &&
+					Array.isArray((c.body as Record<string, unknown>)?.sources) &&
+					Array.isArray((c.body as Record<string, unknown>)?.links) &&
+					(c.body as Record<string, unknown>)?.usableForPublic === true,
+			),
+		).toBe(true);
 	});
 
 	it("auto-authenticates with admin email/password on 401 and formats errors cleanly", async () => {

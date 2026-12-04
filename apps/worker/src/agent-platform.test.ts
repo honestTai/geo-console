@@ -33,6 +33,7 @@ import {
 	getPlatformVaultNote,
 	listPlatformVaultNotes,
 	reviewPlatformVaultNote,
+	savePlatformVaultNote,
 } from "./agent-platform-vault";
 import { AccessDeniedError, authorizeRequest, findPolicy, loadPrincipal } from "./authorization";
 import { changeProjectLifecycle } from "./project-lifecycle";
@@ -809,6 +810,28 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 				projectId: projectA1.id,
 			});
 			expect(listRes.total).toBe(2);
+
+			// 5. 本地 MCP 客户端（x-geo-client: mcp）提交可公开 Vault 笔记时，不得自批，必须生成 public_knowledge 人工门禁
+			const mcpProposal = await savePlatformVaultNote(
+				db,
+				orgA.id,
+				null,
+				{
+					projectId: projectA1.id,
+					layer: "wiki",
+					noteType: "product",
+					slug: "products/mcp-gated",
+					title: "MCP 提交公开产品事实",
+					contentMarkdown: "须经人工审批后才可对外引用。",
+					sources: [{ kind: "url", url: "https://example.com/product", note: "官网公开页" }],
+					usableForPublic: true,
+				},
+				actor,
+				{ viaMcpClient: true },
+			);
+			expect(mcpProposal.merged).toBe(false);
+			expect(mcpProposal.usableForPublic).toBe(false);
+			expect(mcpProposal.gateId).toBeTruthy();
 		} finally {
 			await db.close();
 		}

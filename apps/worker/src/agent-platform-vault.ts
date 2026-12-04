@@ -208,6 +208,7 @@ export async function savePlatformVaultNote(
 	noteId: string | null,
 	input: unknown,
 	actor: ExecutionActor,
+	options?: { viaMcpClient?: boolean },
 ) {
 	const data = proposeVaultNoteSchema.parse(input);
 	try {
@@ -230,8 +231,9 @@ export async function savePlatformVaultNote(
 				}
 				if (targetProjectId) await assertProjectInOrg(tx, principal, targetProjectId, true);
 
+				const viaMcpClient = Boolean(options?.viaMcpClient);
 				const canDirectApprovePublic =
-					principal.systemAdmin || principal.permissions.includes("agent_platform.vault.approve");
+					!viaMcpClient && (principal.systemAdmin || principal.permissions.includes("agent_platform.vault.approve"));
 
 				const out = await proposeKbNoteRevision(tx, {
 					organizationId,
@@ -250,7 +252,8 @@ export async function savePlatformVaultNote(
 					parentRevision: data.parentRevision ?? null,
 					usableForPublic: data.usableForPublic,
 					allowHumanDirectPublicApproval: canDirectApprovePublic,
-					author: { kind: "user", id: principal.userId ?? "local" },
+					createGateOnPending: viaMcpClient,
+					author: { kind: "user", id: principal.userId ?? (viaMcpClient ? "mcp-client" : "local") },
 				});
 
 				await writeVaultAudit(
