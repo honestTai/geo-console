@@ -1,8 +1,8 @@
 # 运行与故障处理
 
-## 多 Agent 平台队列、受控网关与本地 Runner（P1–P2）
+## 多 Agent 平台队列、知识库 Vault 与本地 Runner（P1–P3）
 
-`0032-0034` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）、总控规划（`missions/mission_versions`）、业务门禁（`agent_gates/decision_records`）与本地 Runner（`@geo/runner`）。新增 Agent 默认处于 `pending`，须由具备 `agent_platform.agents.approve` 的人工账号批准后才能绑定 Runner 或设为机构主控（主控须声明 `orchestrate`，仅能领取规划任务，不具备门禁或准入代批权）；主控通过 `plan_mission` 提交的计划处于 `awaiting_confirmation`，须由具备 `agent_platform.missions.manage` 的人工账号确认后才会派发执行任务；文稿发布、评论外发、知识合并与提额门禁须由具备 `agent_platform.gates.decide` 的人工账号裁决并写入不可变 `decision_records`。Runner 用设备令牌 `GEO_RUNNER_TOKEN` 出站长轮询 `/api/runner/v1/tasks/claim`；子进程（`acp`、`cli-exec` 或 `builtin`）在 `0700` 隔离目录剥离宿主密钥运行（T2 可配置 `GEO_T2_OS_USER` 无交互 `sudo -n -u` 或 macOS `GEO_T2_SANDBOX_EXEC=true` Seatbelt 沙箱），仅经 `mcp-stdio-bridge.ts` 与本机回环代理携带单次 Run 短期令牌 `grun.*` 访问 `/api/runner/v1/mcp/call`。工具网关按 `(run_id, tool_call_id)` 幂等去重，并对墙钟时长、工具调用次数、输出字节与自报成本执行熔断（`*_budget_exceeded` 立即标记 Run 与任务失败）；掉线租约由清扫机制自动回队或收敛，未结束客户 `agent_tasks` 阻止客户封档/删除（409）。新表纳入完整数据库备份，新增权限不自动补授既有机构与角色。
+`0032-0035` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）、总控规划（`missions/mission_versions`）、业务门禁（`agent_gates/decision_records`）、结构化知识库 Vault（`kb_notes/kb_note_revisions/kb_note_reviews/kb_links/kb_schema_versions`）与本地 Runner（`@geo/runner`）。新增 Agent 须由 `agent_platform.agents.approve` 人工批准；Mission 计划须由 `agent_platform.missions.manage` 人工确认；业务门禁与 Vault 高风险对外修订（`public_knowledge`）须由 `agent_platform.gates.decide` / `agent_platform.vault.approve` 人工裁决才可标记 `usable_for_public=true`（Agent 提交的低/中风险修订仅作为内部笔记合并，无来源断言一律拒绝）。Vault 原始层 `raw` 禁止改删，维护层 `wiki` 支持按版本号一键回滚；当笔记发生新版本生效、人工撤回或超过 `valid_until` 时，引用旧修订的任务草稿（`citations_stale=true`）与文章质检（`stale`）立即失效，须重新质检或核准，禁止手工改历史修订。Runner 通过 `syncVaultMirror` 导出的本地 Markdown 目录为 `0444` 只读镜像缓存，本地直接改文件不会同步回服务端。工具网关按 `(run_id, tool_call_id)` 幂等并执行墙钟/次数/字节/自报成本熔断；掉线租约由清扫收敛，未结束客户 `agent_tasks` 阻止客户封档/删除（409）。全部新表纳入数据库备份，新增权限不自动补授既有机构与角色。
 
 Docker quickstart 的数据位于独立 `zzgeo-quickstart` 卷与 `.quickstart/` 密钥目录；stop/restart 不删除卷。不要混用维护者生产环境的 Compose 项目或密钥，丢失密钥从备份恢复，不重新生成。启动、停止和日志命令见 `docs/docker-quickstart.md`。官网 Demo 只有浏览器内存，不进入任何业务队列。
 

@@ -1,6 +1,6 @@
 # 本机与服务器部署
 
-多 Agent 协作平台（P1–P2）随 API/Web 发布增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql` 与 `0034_multi_agent_p2_gateway.sql`（纯加法建表、只追加与客户封档保护触发器及授权目录策略，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器、镜像依赖或暴露端口（`@geo/worker` 不依赖 `@geo/runner`，保持 `Dockerfile.artifacts` 构建边界）；`apps/runner`（`@geo/runner`）在用户本机或内网节点以 Node 24 出站长轮询 `/api/runner/v1/*`（`GEO_API_URL` + `GEO_RUNNER_TOKEN`，T2 隔离可选配置独立低权限系统用户 `GEO_T2_OS_USER` 或 macOS `GEO_T2_SANDBOX_EXEC=true`）。升级前备份数据库，`0032` 与 `0034` 全部新表纳入备份；新权限 `page.agent_platform`、`agent_platform.*`（含 `missions.manage` 与 `gates.decide`）需显式授予机构与角色，回滚保留新增表与裁决记录，不触碰任何历史采集证据。
+多 Agent 协作平台（P1–P3）随 API/Web 发布增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql`、`0034_multi_agent_p2_gateway.sql` 与 `0035_multi_agent_p3_vault.sql`（纯加法建表、PostgreSQL 内置 GIN 全文检索索引、只追加与 `raw` 层不可变触发器、既有 `customer_knowledge_assets` 无损映射及授权策略，不引入向量库等新基础设施，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器、镜像依赖或暴露端口（`@geo/worker` 不依赖 `@geo/runner`）；`@geo/runner` 在用户本机以 Node 24 出站长轮询 `/api/runner/v1/*` 并可将知识库同步为本地 `0444` 只读 Obsidian Markdown 镜像。升级前备份数据库，`0032–0035` 全部新表纳入备份；新权限 `page.agent_platform`、`agent_platform.*`（含 `missions.manage`、`gates.decide`、`vault.{manage,approve,schema}`）需显式授予机构与角色，回滚保留新增表与历史修订，不触碰任何历史采集证据。
 
 源码入口统一跳转 GitHub Releases，工作台固定对应版本、官网链接 latest；旧 `/source/*` 重定向到 GitHub。发布时先生成并核验源码归档，提交并打标签，然后上传同版归档为 Release 资产，最后部署。首版 v0.1.0。站内归档仍作为打包校验输入，不能把其 HTTP 302 判定为下载失败。
 

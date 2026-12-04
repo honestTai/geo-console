@@ -1,11 +1,11 @@
 # GEO Console Domain Contracts
 
-## 多 Agent 平台契约（P1–P2）
+## 多 Agent 平台契约（P1–P3）
 
-- 隔离边界：`0032-0034` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；`event_inbox`、`missions`、`agent_gates`、`decision_records`、`agent_tasks`、`agent_task_runs`、`agent_task_artifacts` 带可空 `project_id`，有值时同时受客户项目范围（`packages/authorization` 校验 `principal.projects`）及 `geo_guard_project_row` 封档/逻辑删除只读保护约束。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
-- 模型、主控与人工门禁：平台不选模型，`agents.declared_model` 与 `agent_task_runs.reported_usage` 仅为自报记录，未上报保持 `null`（不估算）。新增 Agent 默认为 `pending`，须人工 `approveAgent` 后才可绑定 Runner 或设为 `master_agent_id`；`orchestrate` 任务仅允许当前 `master_agent_id` 领取。Mission 拆解计划（`mission_versions`）与业务门禁（`agent_gates`）只能由人工确认或裁决并写入只追加 `decision_records`；`agent_versions`、`routing_rules`、`mission_versions`、`decision_records`、`agent_task_tool_calls` 均由触发器禁止 UPDATE/DELETE。
-- 事件路由、租约与熔断预算：`event_inbox` 按 `(organization_id, source, dedupe_key)` 去重；`routing_rules` 取最高版本且带 `group_key` 时合并同对象 `pending` 任务。任务带 `budget(maxWallClockSeconds, maxToolCalls, maxOutputBytes, maxCostMicros)`，超限时以 `*_budget_exceeded` 立即终结 Run 与任务；耗尽重试且租约过期任务由 `sweepExpiredAgentTasks` 收敛为 `failed`。
-- Runner、T2 隔离与受控 MCP 网关：`runners` 只存令牌 SHA-256；领取任务签发短期 HMAC `grun.*`。`/api/runner/v1/mcp/call` 按 `(run_id, tool_call_id)` 幂等重放，严格区分主控工具（`plan_mission/delegate_task/read_task_result/read_task_context/read_knowledge/request_gate`，禁写、禁委派 `orchestrate`）与执行工具（`read_task_context/read_knowledge/submit_task_artifact/request_gate`，校验能力与产出类型及客户范围），未登记工具一律 403 并记 `audit_logs`。`@geo/runner` 支持 `acp`（stdio JSON-RPC 2.0，拒绝 `session/request_permission` 宿主提权）、`cli-exec` 与 `builtin`，在 `0700` 独立目录剥离宿主密钥并通过 `mcp-stdio-bridge.ts` 接入回环代理（T2 可选 `sudo -n -u` 与 macOS `sandbox-exec`）。
+- 隔离边界：`0032-0035` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；`event_inbox`、`missions`、`agent_gates`、`decision_records`、`agent_tasks`、`agent_task_runs`、`agent_task_artifacts` 及 Vault 五表（`kb_schema_versions/kb_notes/kb_note_revisions/kb_note_reviews/kb_links`）带可空 `project_id`，有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
+- 模型、主控与人工门禁：平台不选模型，`declared_model` 与 `reported_usage` 仅为自报记录，未上报保持 `null`。新增 Agent 默认为 `pending`，须人工批准；`orchestrate` 任务仅当前 `master_agent_id` 可领取。Mission 计划、业务门禁与公开知识核准只能由人工执行并写入只追加 `decision_records`；历史表与修订表均由触发器禁止 UPDATE/DELETE。
+- 结构化知识库 Vault（`0035`）：服务端数据库为事实源，本地 `0444` Markdown 目录仅为只读镜像；既有 `customer_knowledge_assets` 无损映射为 Vault 笔记且原表不改不删。`raw` 原始层由触发器 `geo_kb_raw_note_guard` 强制只追加不可改；`wiki` 维护层强制校验 `parent_revision` 防静默覆盖，并由服务端确定性执行三档审批（无来源非索引笔记拒批；低/中风险自动合并且 `usable_for_public=false`；请求 `usable_for_public=true` 或改动已公开笔记一律归为高风险挂起并生成 `public_knowledge` 门禁）；`schema` 约定层仅人工可改。对外文稿/回复草稿只能引用 `usable_for_public=true` 且未过期的生效修订；笔记被修改、撤回或过期后，引用旧修订的 `agent_task_artifacts`（`citations_stale=true`）与 `article_quality`（`stale`）自动失效。
+- 租约、熔断与受控 MCP 网关：任务带 `budget` 熔断上限；`/api/runner/v1/mcp/call` 按 `(run_id, tool_call_id)` 幂等，严格分离主控工具与执行工具（`propose_kb_revision` 仅对 `kb.maintain` 执行任务开放），未登记工具一律 403 并记 `audit_logs`。`@geo/runner` 支持 `acp`、`cli-exec` 与 `builtin`，在 `0700` 隔离目录 + T2 沙箱内运行。
 
 ## 内容运营契约
 

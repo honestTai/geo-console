@@ -1,7 +1,7 @@
 # 多 Agent 协作平台设计提案
 
-> 状态：**P1（底座与最小闭环 P1a–P1e）与 P2（ACP 客户端 + T2 隔离 + 受控 MCP 工具网关 P2a–P2e）已在分支 `feat/multi-agent-platform` 实现；P3–P6 仍为设计提案**。已实现行为以代码、`0032-0034` 迁移与 `docs/architecture.md` 为准。
-> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1；2026-12-04 完成 CLI 实测验证与 P2 全部切片）
+> 状态：**P1（P1a–P1e）、P2（P2a–P2e）与 P3（结构化知识库 Vault P3a–P3e）已在分支 `feat/multi-agent-platform` 实现；P4–P6 仍为待实施阶段**。已实现行为以代码、`0032-0035` 迁移与 `docs/architecture.md` 为准。
+> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1；2026-12-04 完成 P2 与 P3，并确定 P4–P6 采用类 `douyin-video-mcp` 的 MCP 工具配置 + 轻量化可视面板模式）
 > 调研代码基准：`18fbacc`（`main`）
 
 ## 1. 蓝图
@@ -34,6 +34,7 @@
 | T2 隔离 | **第一期用“独立 OS 用户 + 受限工作目录 + 网络白名单”。** | 不引入容器或虚拟机；有容器环境的机构以后可选。Agent 看不到用户真实密钥与浏览器登录态。 |
 | 主控 Agent 权限 | **主控只能委派与读取，不能直接调用写类工具。** | 写入由执行 Agent 经 MCP 网关完成；主控的工具集仅含规划、委派、读取、发起门禁。 |
 | 通道 | **ACP 与 MCP 都要。** | 见 §8.0：ACP/CLI 管控制，MCP 管服务端能力。不支持 MCP 的 Agent 不接入。 |
+| P4–P6 交互与配置形态 | **参考 `douyin-video-mcp`：以受控 MCP 工具承载运行态检测与渠道参数配置，Web 仅保留轻量化可视状态与人工门禁面板。** | 浏览器连接参数（如本机 Chrome CDP / WebBridge 地址、抓取频率、评论源订阅与 `dry_run` 预检）允许授权 Agent 经 MCP 工具读取和配置（不上传第三方账号密码或 Cookie）；所有对外发送与正式指标口径隔离红线不变。 |
 | 实施方式 | **新分支 `feat/multi-agent-platform`，按 §18 分期慢慢做。** | 每一期独立可交付，并按防飘逸流程同步文档与 skill。 |
 
 仍未决定的事见 §17。
@@ -518,10 +519,10 @@ flowchart LR
 | P0（已完成） | 设计评审；对目标 CLI 的 ACP / MCP 能力做验证清单（见 §1.1 与 §17 实测表） | 决定与验证矩阵写入本文 | 任何业务代码 |
 | P1（已完成） | Agent 注册表、事件中枢、路由规则、任务/Run 模型；沿用现有桌面租约机制做首个 Runner（自研最小 Agent） | 一个事件能经规则路由到一个本地 Agent 并回写；去重、租约恢复、审计测试通过 | ACP、浏览器采样、知识库 vault |
 | P2（已完成） | ACP 客户端 + T2 隔离 + 工具网关（MCP）+ 总控 Mission 计划确认与业务门禁 | ACP 子进程只能经 stdio MCP 桥接与本地回环代理访问受控网关；越权与超限熔断测试通过；主控 Agent 可配置且无批准/写特权 | 浏览器采样入指标 |
-| P3 | 知识库 vault：笔记/修订/链接、三档审批、本地镜像（只读）、全文检索 | Agent 能提出修订；低中风险自动合并，高风险必须人批准；过期与撤回使旧产出标记失效 | 向量检索、写回本地编辑（先只读） |
-| P4 | 浏览器采样证据契约 + 采集能力 | 新口径独立展示，不混入旧基线；失败分类与证据留存测试通过 | 绕过验证码或风控 |
-| P5 | 评论回复闭环（人工批准） + 已回答问题沉淀 | 一条评论能走到“草稿带引用 → 人批准 → 回执 → 沉淀笔记” | 无人批准的自动发送 |
-| P6 | 自动验证闭环 | 发布回执触发定向复测并生成配对对比 | 宣称因果 |
+| P3（已完成） | 知识库 vault：笔记/修订/链接、三档审批、本地镜像（只读）、全文检索 | Agent 能提出修订；低中风险自动合并，高风险必须人批准；过期与撤回使旧产出标记失效 | 向量检索、写回本地编辑（先只读） |
+| P4 | 浏览器采样证据契约 + MCP 驱动本地浏览器配置/采集 + 轻量可视面板 | 新口径独立展示，不混入旧基线；Agent 可经 MCP 配置本机浏览器连接态并做 `dry_run` 预检；失败分类与证据留存测试通过 | 绕过验证码或风控；上传登录 Cookie |
+| P5 | 评论回复闭环（MCP 源配置 + 人工门禁批准）+ 已回答问题沉淀 + 轻量可视面板 | 一条评论能走到“草稿带引用 → 人批准 → 回执 → 沉淀笔记” | 无人批准的自动发送 |
+| P6 | 自动验证闭环（MCP 触发/状态查询 + 轻量可视对比面板） | 发布回执触发定向复测并生成配对对比 | 宣称因果 |
 
 ### 18.1 P1 实施切片
 
@@ -550,6 +551,20 @@ P1 **不包含**：ACP 客户端、真实外部 Agent、MCP 工具集（只有�
 | P2e 文档与防飘逸同步（已完成） | 更新本文 CLI 实测矩阵与 P2 状态，同步 `docs/{architecture,operations,deployment,capability-matrix}.md` 与三套项目 skills | `corepack pnpm check-drift -- --major --base 43b7e7c` 与全量构建/测试/源码导出校验通过 |
 
 P2 **不包含**：浏览器采样及入正式指标、Obsidian 知识库 Vault（P3）、评论抓取与外发回执（P5）、发布后自动复测（P6）。
+
+### 18.3 P3 实施切片
+
+改动前 Git 基准：`3b7b28c`（P2e 提交）。
+
+| 切片 | 内容 | 验收 |
+| --- | --- | --- |
+| P3a 数据迁移与 Vault 核心（已完成） | migration `0035_multi_agent_p3_vault.sql`：`kb_schema_versions`、`kb_notes`、`kb_note_revisions`（含 PostgreSQL GIN `search_tsv`）、`kb_note_reviews`、`kb_links`；`raw` 原始层不可变触发器；无损映射既有 `customer_knowledge_assets`；`packages/core/src/kb-vault.ts` 实现父版本冲突拦截、服务端三档风险裁定、双链图谱、一键回滚与引用新鲜度检测 | PGlite 单测：无来源断言被拒、低/中风险自动合并（`usableForPublic=false`）、高风险挂起待审并自动建门禁、父版本冲突 409、`raw` 层禁止改删、中英文 GIN 全文检索与封档只读保护通过 |
+| P3b 接口、MCP 工具与失效联动（已完成） | `apps/worker/src/agent-platform-vault.ts`、`agent-platform-mcp.ts`（`read_knowledge` 升级全文与双链检索，新增 `kb.maintain` 专属 `propose_kb_revision`，`submit_task_artifact` 校验公开知识修订引用）、`article-quality.ts` 与任务产出联动检测引用过期/撤回，`decidePlatformGate` 与 `public_knowledge` 笔记审批双向同步 | Worker 集成测试：未获批公开知识禁止被文稿引用（409）、非 `kb.maintain` 能力调改库工具 403、门禁批准联动生效、撤回笔记后历史文稿立即标记 `citations_stale=true` |
+| P3c 本地只读 Markdown 镜像（已完成） | `apps/runner/src/vault-mirror.ts` + `/api/runner/v1/vault/export`：导出 `_schema.md`、`_index.md` 与带 Frontmatter 和 `[[slug]]` 的 `.md` 文件并设 `0444` 只读，禁止符号链接与路径穿越，撤回/过期笔记重同步自动清理且保留 `.obsidian/`，Runner 任务内自动挂载 `GEO_VAULT_MIRROR_DIR` | Runner 测试：镜像文件 `0444` 禁止本地覆写、服务端撤回后同步自动移除、`.obsidian/workspace.json` 无损保留 |
+| P3d 总控台 Vault 界面（已完成） | `AgentPlatformVault.tsx` 接入总控台：支持全文检索、三层/状态筛选、正反向双链图谱、人工批准对外/内部/拒绝/撤回、一键回滚修订、约定层 Schema 管理及任务抽屉“引用知识已过期或撤回”告警标签 | Web 组件测试（29 项）与 Vite 生产构建通过；写按钮按 `agent_platform.vault.{manage,approve,schema}` 门控 |
+| P3e 文档与防飘逸同步（已完成） | 更新本文（含 P4–P6 参考 `douyin-video-mcp` 的 MCP 配置 + 轻量可视面板约定）、架构/运维/部署/能力矩阵与三套项目 skills | `corepack pnpm check-drift -- --major --base 3b7b28c` 与全量仓库验证通过 |
+
+P3 **不包含**：向量检索、本地镜像双向写回（本地保持只读缓存）、浏览器采样（P4）、评论闭环（P5）、自动复测（P6）。
 
 ## 19. 实现时的影响面（防飘逸）
 
