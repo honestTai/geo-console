@@ -7,6 +7,7 @@ import { z } from "zod";
 import { executeAcpAgentSession } from "./acp-client";
 import { prepareAgentIsolation } from "./isolation";
 import { startLocalMcpProxy } from "./mcp-proxy";
+import { syncVaultMirror } from "./vault-mirror";
 
 const runnerDir = dirname(fileURLToPath(import.meta.url));
 const builtinAgentCliPath = resolve(runnerDir, "builtin-agent-cli.ts");
@@ -292,6 +293,18 @@ export async function runRunnerOnce(options: RunnerOptions, stopSignal?: AbortSi
 		t2RunAsUser: options.t2RunAsUser,
 		enableMacSandboxExec: options.enableMacSandboxExec,
 	});
+	const vaultMirrorDir = resolve(isolation.workDir, "vault");
+	await syncVaultMirror({
+		apiBaseUrl: base,
+		runnerToken: options.runnerToken,
+		targetDir: vaultMirrorDir,
+		projectId: task.projectId,
+		fetchImpl: fetchFn,
+	})
+		.then(() => {
+			isolation.env.GEO_VAULT_MIRROR_DIR = vaultMirrorDir;
+		})
+		.catch(() => undefined);
 
 	const runAbort = new AbortController();
 	const onExternalStop = () => runAbort.abort();

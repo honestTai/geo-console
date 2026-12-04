@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,18 +13,22 @@ import {
 	createRunner,
 	type Database,
 	enqueueDirectAgentTask,
+	exportKbVaultMirrorSnapshot,
 	failAgentTask,
 	ingestEvent,
 	migrateDatabase,
 	openMemoryDatabase,
+	proposeKbNoteRevision,
 	recordAgentTaskArtifact,
 	registerAgent,
 	renewAgentTaskLease,
+	reviewKbNoteRevision,
 	routeEvent,
 } from "@geo/core";
 import { describe, expect, it } from "vitest";
 import { startLocalMcpProxy } from "./mcp-proxy";
 import { claimNextTaskFromServer, runRunnerOnce, startRunnerLoop } from "./runner";
+import { syncVaultMirror } from "./vault-mirror";
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
 	const chunks: Buffer[] = [];
@@ -96,6 +100,14 @@ async function startTestPlatformServer(db: Database) {
 
 		const runner = token ? await authenticateRunner(db, token) : null;
 		if (!runner) return sendJson(res, 401, { error: "invalid_runner_token" });
+
+		if (req.method === "GET" && url.pathname === "/api/runner/v1/vault/export") {
+			const snapshot = await exportKbVaultMirrorSnapshot(db, {
+				organizationId: runner.organizationId,
+				projectId: url.searchParams.get("projectId"),
+			});
+			return sendJson(res, 200, snapshot);
+		}
 
 		if (req.method === "POST" && url.pathname === "/api/runner/v1/tasks/claim") {
 			const body = await readJsonBody(req);
@@ -660,4 +672,87 @@ rl.on("line", async (line) => {
 			await db.close();
 		}
 	}, 25000);
+
+	it("P3c 本地只读 Markdown 镜像同步：文件为 0444 只读，撤回笔记自动清理且保留 .obsidian 配置", async () => {
+		const db = openMemoryDatabase();
+		await migrateDatabase(db);
+		await db.query(
+			"INSERT INTO users (id,organization_id,email,display_name,role,password_hash) VALUES ('u1','default','u1@example.com','管理员','admin','h')",
+		);
+		const harness = await startTestPlatformServer(db);
+		const mirrorDir = await mkdtemp(join(tmpdir(), "geo-vault-mirror-"));
+
+		try {
+			const agentId = await registerAgent(db, {
+				organizationId: "default",
+				name: "镜像测试 Agent",
+				adapter: "builtin",
+				command: [],
+				capabilities: ["kb.maintain"],
+				trustTier: "T1",
+				createdBy: "u1",
+			});
+			await approveAgent(db, agentId, "u1");
+			const runner = await createRunner(db, {
+				organizationId: "default",
+				name: "Mirror Runner",
+				agentIds: [agentId],
+				createdBy: "u1",
+			});
+
+			const note = await proposeKbNoteRevision(db, {
+				organizationId: "default",
+				slug: "topics/geo-guide",
+				noteType: "topic",
+				title: "GEO 结构化内容规范",
+				contentMarkdown: "正文引用 [[index/main]]。",
+				sources: [{ kind: "url", url: "https://brand.example/guide", note: "官方指南" }],
+				author: { kind: "agent", id: agentId },
+			});
+
+			await mkdir(join(mirrorDir, ".obsidian"), { recursive: true });
+			await writeFile(join(mirrorDir, ".obsidian/workspace.json"), '{"open":true}', "utf8");
+
+			const sync1 = await syncVaultMirror({
+				apiBaseUrl: harness.apiBaseUrl,
+				runnerToken: runner.token,
+				targetDir: mirrorDir,
+			});
+			expect(sync1.syncedFiles).toBe(3); // _schema.md, _index.md, topics/geo-guide.md
+
+			const notePath = join(mirrorDir, "topics/geo-guide.md");
+			const fileStat = await stat(notePath);
+			expect(fileStat.mode & 0o777).toBe(0o444);
+			expect(await readFile(notePath, "utf8")).toContain("GEO 结构化内容规范");
+
+			// 非 root 用户下直接覆写只读镜像文件被拒绝
+			if (typeof process.getuid === "function" && process.getuid() !== 0) {
+				await expect(writeFile(notePath, "tampered", "utf8")).rejects.toThrow();
+			}
+
+			// 服务端撤回该笔记后再次同步，镜像自动删除该文件但保留 .obsidian/workspace.json
+			await reviewKbNoteRevision(db, {
+				organizationId: "default",
+				noteId: note.noteId,
+				revision: 1,
+				decision: "withdraw",
+				note: "下线重审",
+				decidedByUserId: "u1",
+			});
+			const sync2 = await syncVaultMirror({
+				apiBaseUrl: harness.apiBaseUrl,
+				runnerToken: runner.token,
+				targetDir: mirrorDir,
+			});
+			expect(sync2.removedFiles).toBe(1);
+			expect(existsSync(notePath)).toBe(false);
+			expect(existsSync(join(mirrorDir, ".obsidian/workspace.json"))).toBe(true);
+		} finally {
+			await chmod(join(mirrorDir, "_schema.md"), 0o600).catch(() => undefined);
+			await chmod(join(mirrorDir, "_index.md"), 0o600).catch(() => undefined);
+			await rm(mirrorDir, { recursive: true, force: true });
+			await harness.close();
+			await db.close();
+		}
+	});
 });

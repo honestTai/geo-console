@@ -12,6 +12,7 @@ export {
 	runRunnerOnce,
 	startRunnerLoop,
 } from "./runner";
+export { type SyncVaultMirrorOptions, type SyncVaultMirrorResult, syncVaultMirror } from "./vault-mirror";
 
 const isMain = Boolean(
 	process.argv[1]?.endsWith("/apps/runner/src/index.ts") || process.argv[1]?.endsWith("\\apps\\runner\\src\\index.ts"),
