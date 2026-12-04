@@ -1,6 +1,6 @@
 # GEO Console Release Workflow
 
-首版 GitHub Release 为 v0.1.0，使用已提交并验证的 commit 打标签，上传同版源码 ZIP 与 SHA-256。工作台源码链接固定版本，官网指向 Releases/latest；旧 source URL 返回 GitHub 302。先发布 GitHub Release，再部署带该版本入口的 Web，避免在线入口指向不存在的标签。
+当前 GitHub Release 为 `v0.2.0`（首版 `v0.1.0`），使用已提交并验证的 commit 打标签，上传同版源码 ZIP（`zzgeo-v0.2.0.zip`）与 SHA-256。工作台源码链接固定版本，官网指向 Releases/latest；旧 source URL 返回 GitHub 302。先发布 GitHub Release，再部署带该版本入口的 Web，避免在线入口指向不存在的标签。
 
 官网搜索文件随 landing 发布；上线检查 robots.txt、sitemap.xml、llms.txt、llms-full.txt、Markdown MIME、canonical 308 和不存在页面的 404。生成/校验方法见 `docs/search-discovery.md`。只修改公开静态路由时，保留应用 SPA 路由、API 代理和访问控制。
 
@@ -8,7 +8,7 @@
 
 ## 完整开源发行
 
-项目自有代码采用 AGPL-3.0-only，完整 Web/API/Worker/Runner/package/桌面及迁移源码公开。执行 `corepack pnpm test:source` 与 `corepack pnpm export-source output/<新目录>`，核对不含密钥、日志、运行数据和 Git 历史后生成同版源码 ZIP 至 `landing/source/`。官网、登录/账号区提供免费源码入口；官方体验地址不放在官网、帮助 HTML/PDF 或 README。帮助必须为新版 26 章与 25 张 current 截图。后续继续走下述同一服务器发行流程，详见 `docs/public-distribution.md`。
+项目自有代码采用 AGPL-3.0-only，完整 Web/API/Worker/MCP Server/Runner/package/桌面及迁移源码公开。执行 `corepack pnpm test:source` 与 `corepack pnpm export-source output/<新目录>`，核对不含密钥、日志、运行数据和 Git 历史后生成同版源码 ZIP 至 `landing/source/`。官网、登录/账号区提供免费源码入口；官方体验地址不放在官网、帮助 HTML/PDF 或 README。帮助必须为新版 23 章与 22 张 current 实景截图。后续继续走下述同一服务器发行流程，详见 `docs/public-distribution.md`。
 
 ## 1. 单一发布流程
 

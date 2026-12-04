@@ -343,6 +343,7 @@ export type Batch = BatchSummary & {
 		prompts: Prompt[];
 		platforms: string[];
 		repeats: number;
+		captureMode?: "llm_search_api" | "agent_browser";
 	};
 	captures: Capture[];
 	metrics: {

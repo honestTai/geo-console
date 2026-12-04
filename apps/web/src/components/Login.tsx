@@ -6,7 +6,7 @@ import { post } from "../api";
 import type { UserIdentity } from "../types";
 import "./Login.css";
 
-const RELEASE_SOURCE_URL = "https://github.com/honestTai/geo-console/releases/tag/v0.1.0";
+const RELEASE_SOURCE_URL = "https://github.com/honestTai/geo-console/releases/tag/v0.2.0";
 
 type LoginFormValues = { email: string; password: string };
 

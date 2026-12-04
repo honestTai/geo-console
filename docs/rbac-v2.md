@@ -1,4 +1,6 @@
-# RBAC V2：统一授权内核
+# RBAC V2：统一授权内核（历史设计归档）
+
+> **v0.2.0 架构变更说明（2026-12-04，迁移 `0037`–`0038`）**：开源版已彻底移除多租户机构管理、重型 RBAC 角色/权限配置页与多成员管理（删除 `rbac.ts`、`member-access.ts`、`authorization/configuration.ts`、`/api/rbac/*`、`/api/users*`），收敛为**「单工作区单管理员（本机免登 / 远端单口令或 `GEO_API_TOKEN`）+ 严格按客户 `project_id` 隔离」**模型。本文档保留作为底层资源隔离解析器（`authorization/resources.ts`）与路由策略表（`authorization_policies`）的历史设计参考，现行架构见 [architecture.md](architecture.md)。
 
 客户管理增量：migration 0025 登记机构菜单 `page.customers`，只加入 `GET /api/projects` 的 any_of；原始项目/证据详情和写接口不因此开放。既有机构/角色只有已授予 page.overview 才补上等价列表菜单，不恢复被撤销的机构上限、不扩大客户范围；新机构默认只读角色获得菜单而不获得创建/编辑。详见 `docs/customer-management.md`。
 

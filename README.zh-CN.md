@@ -5,98 +5,132 @@
   <img src="docs/assets/hero.zh-CN-light.svg" alt="ZZ Geo">
 </picture>
 
-### 给品牌团队与 GEO 机构用的证据工作台 & 多 Agent 协作平台
+### 纯 MCP 零 Key 优先的开源 GEO 证据工作台 & 多 Agent 协作平台
 
-**品牌有没有出现在 AI 回答里？先采样留证，用受控多 Agent 与结构化知识库协作整改，再同配置复测。**
+**品牌有没有出现在 AI 回答里？无需任何第三方 API Key，挂载本地 MCP 让你的 AI Agent 驱动浏览器实测留证、定位官网与内容差距、经人工审批后同配置复测。**
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](LICENSE.md)
-[![Node](https://img.shields.io/badge/Node.js-24-339933?style=flat-square)](#本地源码开发)
-[![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square)](#本地源码开发)
-[![搜索供应商](https://img.shields.io/badge/%E6%90%9C%E7%B4%A2%E4%BE%9B%E5%BA%94%E5%95%86-5-orange?style=flat-square)](docs/search-provider-adapters.md)
+[![Version](https://img.shields.io/badge/release-v0.2.0-0A66C2?style=flat-square)](docs/releases/v0.2.0.md)
+[![Zero-Key MCP](https://img.shields.io/badge/MCP%20Tools-46%20%C2%B7%20Zero--Key%20Ready-10B981?style=flat-square)](apps/mcp-server/SKILL.md)
+[![AI Platforms](https://img.shields.io/badge/AI%20%E5%B9%B3%E5%8F%B0-9%20%E7%BD%91%E9%A1%B5%E7%AB%AF%20%2B%205%20%E4%BA%91%E7%AB%AF%20API-orange?style=flat-square)](docs/search-provider-adapters.md)
 [![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-23%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
-[![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E8%87%AA%E8%A1%8C%E9%83%A8%E7%BD%B2-2496ED?style=flat-square)](docs/docker-quickstart.md)
+[![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E6%9C%AC%E6%9C%BA%E6%A1%8C%E9%9D%A2-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
-**[快速开始](#-快速开始) · [核心能力](#-核心能力) · [多 Agent 平台](#-多-agent-协作平台) · [开发文档](#-开发文档)**
+**[快速开始](#-快速开始) · [HRouter 真实实测案例](#-真实实战案例hrouter-首轮零-key-geo-公开实测) · [核心能力](#-核心能力) · [零 Key MCP 架构](#-纯-mcp-零-key-与多-agent-协作平台) · [开发文档](#-开发文档)**
 
 [English](README.md) · **简体中文**
 
 </div>
 
-> 云端采样来自供应商联网 API，**不等同于消费端 App 的实际回答**；本机浏览器采样采用独立口径（`geo.browser-capture.v1`），**永不混入正式 API 基线**。同配置复测用于配对比较，**不单独证明因果效果**，不保证收录或排名。
+> 浏览器网页端正式采样（`agent_browser`，9 大 AI 网页平台）与云端联网 API 采样（`llm_search_api`，5 大可选供应商）采用独立冻结契约，**严格互斥隔离、永不混比**，且均不等同于消费端 App 个性化回答。同配置复测用于配对比较，**不单独证明因果效果**，不保证收录或排名。
 
-## ❤️ 赞助商
+## ❤️ 赞助商与公开实测标的
 
-| 赞助商 | 简介 |
+| 项目 | 简介 |
 | :--- | :--- |
-| [![HRouter](landing/assets/hrouter-sponsor.svg)](https://hrouter.net/) | **[HRouter](https://hrouter.net/)**：面向开发者的 AI 编程模型按量计费网关 —— 一把 API Key 直连 **Claude、OpenAI Codex / GPT、Google Gemini、DeepSeek**，零月费订阅，提供 [模型价格与 24h 实时状态](https://hrouter.net/models/)，一键接入 [Claude Code](https://hrouter.net/docs/claude-code/)、[Codex CLI](https://hrouter.net/docs/codex/)、[Gemini CLI](https://hrouter.net/docs/gemini-cli/) 与 [DeepSeek](https://hrouter.net/docs/deepseek/)。 |
+| [![HRouter](landing/assets/hrouter-sponsor.svg)](https://hrouter.net/) | **[HRouter](https://hrouter.net/)**：面向开发者的 AI 编程模型按量计费网关 —— 一把 API Key 直连 **Claude、OpenAI Codex / GPT、Google Gemini、DeepSeek**，零月费订阅，提供 [模型价格与 24h 实时状态](https://hrouter.net/models/) 与 [24h Claude 指纹验真](https://hrouter.net/verify/)，一键接入 [Claude Code](https://hrouter.net/docs/claude-code/)、[Codex CLI](https://hrouter.net/docs/codex/)、[Gemini CLI](https://hrouter.net/docs/gemini-cli/) 与 [DeepSeek](https://hrouter.net/docs/deepseek/)。同时作为 ZZ Geo `v0.2.0` 的真实公开实测案例。 |
 
-## ✨ 为什么用它
+## ✨ 为什么用 ZZ Geo v0.2.0
 
-**🔎 证据优先。** 回答原文、冻结配置、来源、审批与报告快照都可回查。失败、未知和缺失**不会用合成数据补齐**。
+**⚡ 零 Key 开箱即用。** 彻底摆脱“必须先买齐 5 家搜索 API + 云端大模型 Key 才能启动”的门槛：把本地 `zz-geo-mcp`（46 个工具）接入你正在用的 Claude Code / Cursor / Codex / Antigravity，由本地 Agent 驱动浏览器子智能体完成采样、官网体检、V2 语义打分、诊断整改与报告起草；云端搜索 API 与 HRouter 降级为可选高级配置。
 
-**🔁 完整闭环。** 客户研究、采样、官网审计、整改、内容审核到同配置复测，都在同一套工作台里，每次优化都能回到具体问题。
+**🔎 证据优先、严禁造假。** 回答原文、206+ 真实引用链接、冻结配置、跨客户平台租约、审批裁决与报告快照全部只追加留档。遇到登录墙、验证码或额度耗尽一律如实记录，**绝不绕过验证码，绝不用合成数据补齐**。
 
-**🏠 自己运行。** AGPL-3.0-only，自行部署。客户数据、密钥和数据库都留在你的基础设施里。
+**🛡️ 极简只读 Dashboard + 人工审批红线。** 移除重型多租户与 RBAC 成员管理，只保留单工作区管理员 + 严格按客户 `project_id` 隔离的 2 空间 10 视图只读看板；所有高风险动作（对外知识核准、诊断/整改/报告草稿、对外评论回复）一律进入 Dashboard「审批中心」由人把关，MCP 严禁自批。
 
-## 🧭 从问题到证据
+## 🧭 零 Key 纯 MCP 全闭环
 
 ```mermaid
 flowchart LR
-    A[客户资料与问题确认] --> B[联网 API 采样]
-    B --> C[回答证据与指标]
-    C --> D[官网审计与差距诊断]
-    D --> E[整改与文章草稿]
-    E --> F[质检和人工审核]
+    A[本地 Agent 调用 MCP 建档与官网体检] --> B[浏览器子智能体跨客户安全租约实测]
+    B --> C[原文与引用入库 + 严格原文片段 V2 语义判定]
+    C --> D[确定性 V2 指标快照与规则/深度诊断]
+    D --> E[提交诊断/整改/报告草稿至审批中心]
+    E --> F[人工在 Dashboard 审核批准]
     F --> G[人工发布与回执]
-    G --> H[同配置复测与报告]
+    G --> H[同配置复测与冻结 PDF/Word 交付]
 ```
 
-## 🖼️ 界面预览
+## 📊 真实实战案例：HRouter 首轮零 Key GEO 公开实测
 
-| 本地 MCP 接入中心 | 审批中心 |
+本仓库以下数据与界面截图均来自 **2026-12-04 使用 ZZ Geo `v0.2.0` 零 Key 模式对 [HRouter](https://hrouter.net/) 完成的真实首轮实测**（0 个第三方 API Key，全部原文、引用链接与官网体检记录均真实落库，不脱敏、不造假）：
+
+- **实测配置**：12 个开发者真实高频问题（9 个不点名买方选型/技术问题 + 3 个点名品牌/对比问题），在 **ChatGPT 网页端** 与 **腾讯元宝网页端** 匿名新会话共获取 **24/24 完整回答**、**206 条可点击最终引用链接**、**24/24 原文严格校验的 V2 语义判定**（批次 `ed236679-3215-4974-96ce-8328adbf58d3`，快照 `90c866f9-570e-429d-8d36-b184c0b7a23a`）。同期匿名探针中 Perplexity、Kimi、DeepSeek 触发登录墙、豆包触发匿名频控，已如实记为受阻批次，未混入本轮可比指标。
+
+| 核心确定性 V2 指标（快速基线，每题 1 次） | 综合（24 答） | ChatGPT 网页端（12 答） | 腾讯元宝网页端（12 答） |
+| :--- | ---: | ---: | ---: |
+| 综合品牌提及率 | **29.2%**（7/24） | **25.0%**（3/12） | **33.3%**（4/12） |
+| 综合推荐率（全为隐性推荐） | **8.3%**（2/24） | **8.3%**（1/12） | **8.3%**（1/12） |
+| 明确推荐率 / 首位推荐率 | **0.0%** / **0.0%** | **0.0%** / **0.0%** | **0.0%** / **0.0%** |
+| 官网最终引用率（`hrouter.net`） | **20.8%**（5/24） | **25.0%**（3/12） | **16.7%**（2/12） |
+| 5 品牌监测名单内声量份额（非市场份额） | **27.5%** | **22.5%** | **32.5%** |
+
+- **一针见血的真实业务发现（点名 vs 不点名撕裂 + 官网实测 85/100）**：
+  1. **不点名选型近乎隐身 + 定位误判**：3 个点名问题双平台提及率 **100%**（6/6）、官网引用率 **83.3%**（5/6）；但 9 个不点名问题（18 答）提及率仅 **5.6%**（1/18，ChatGPT **0/9**，元宝仅在 Q2 提及 1 次且**误将其归类为“自建型 Tauri 桌面端”**）。同期竞品 OpenRouter 双平台均达 **58.3%**、硅基流动均达 **25.0%**。
+  2. **最大差异化亮点 `/verify/`（24h Claude 指纹验真）在“防掺假”问题双平台零曝光**，全部引用被第三方评测站与竞品占据。
+  3. **四家横向对比出现明显信任缺口**：ChatGPT 对比表将 HRouter 的 6 项核心能力全标“需核实 / 暂不下结论”；腾讯元宝未引用任何 HRouter 页面，直言“公开资料太少、无稳定 SLA 可查、不建议作为主力”。
+  4. **官网 `/models/` 24h 实时状态不可抓取**：ChatGPT 已抓到价格表，却明确表示“无法独立取得实时可用率数值”，需补齐 SSR / 静态 HTML 状态摘要。
+  5. **两项立即可修的官网技术告警**：`https://hrouter.net/llms.txt` 缺少 `charset=utf-8` 响应头导致默认解码中文乱码；首页 H1 后半句「接入所有前沿模型」被包在 `aria-hidden="true"` 中导致语义树丢失半句主标题。
+
+## 🖼️ 真实界面预览（HRouter 实测现场）
+
+| 项目总览看板（HRouter 真实 V2 指标） | 证据中心（24 份实测回答与 206 条引用） |
 | :--- | :--- |
+| ![项目总览看板](landing/help/assets/current/overview.jpg) | ![证据中心](landing/help/assets/current/evidence.jpg) |
+| **本地零 Key MCP 接入中心（46 工具）** | **审批中心（待人工批准的 3 份草稿）** |
 | ![本地 MCP 接入中心](landing/help/assets/current/mcp-connect.jpg) | ![审批中心](landing/help/assets/current/agent-platform.jpg) |
-| **结构化知识库 Vault** | **客户看板大厅** |
-| ![结构化知识库 Vault](landing/help/assets/current/agent-vault.jpg) | ![客户看板大厅](landing/help/assets/current/customers.jpg) |
 
-图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 23 章页面说明见[图文操作手册](docs/user-guide.md)。
+截图来自 2026-12-04 ZZ Geo `v0.2.0` 运行真实 HRouter 数据的实际界面，未做数据美化，空状态与受阻记录如实保留。完整 23 章图文说明见[操作手册](docs/user-guide.md)。
 
 ## 🧩 核心能力
 
 | 能力 | 工作方式 |
 | :--- | :--- |
-| 本地全链路 MCP（`@geo/mcp-server`） | 提供 39 个标准 MCP 2025-03-26 stdio 工具与内置 `SKILL.md`（`corepack pnpm geo mcp-config` 一键导出配置），供 Claude Code / Cursor / Codex / Antigravity 直接完成建档、范围确认、采集、审计、诊断、知识库、文章发布、报告与 P4–P6 扩展；刻意不暴露高风险自批工具 |
-| 极致只读 Dashboard | 顶栏收敛为「客户看板（6 视图）」与「系统与接入（审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志）」2 空间 10 视图，支持 840px–1440px+ 桌面端多断点自适应，聚焦看数、查证据/报告、人工审批与填密钥 |
+| 零 Key 纯 MCP 全链路（`@geo/mcp-server`） | 提供 **46 个**标准 MCP `2025-03-26` stdio 工具与内置 `SKILL.md`（`corepack pnpm geo mcp-config` 一键导出配置），供 Claude Code / Cursor / Codex / Antigravity 直接完成建档、浏览器正式批次采样、官网体检、V2 语义打分、诊断整改、知识库 Vault、文章发布、报告冻结与 P4–P6 扩展；刻意不暴露高风险自批工具 |
+| 9 大 AI 网页平台 + 跨客户安全租约 | 原生支持 `chatgpt_web`、`yuanbao_web`、`deepseek_web`、`kimi_web`、`doubao_web`、`qwen_web`、`perplexity_web`、`claude_web`、`gemini_web` 正式浏览器批次（`agent-browser.v1`），服务端 `browser_platform_policies` 统一协调多客户并行时的单平台并发上限、冷却间隔、日配额与强制空白会话隔离 |
+| 极致只读 Dashboard | 顶栏收敛为 **「客户看板（6 视图）」** 与 **「系统与接入（审批中心 / MCP 接入 / 云端密钥与模型（可选） / 运行与审计日志）」** 2 空间 10 视图，支持 `840px–1440px+` 桌面端多断点自适应，聚焦看数、查证据/报告与人工审批 |
 | 单管理员鉴权与客户隔离 | 彻底移除多租户与重型 RBAC/成员管理：本机零配置单管理员免登，远端单口令或 `GEO_API_TOKEN` 鉴权，全部数据与证据文件严格按客户 `project_id` 隔离并保留封档只读/逻辑删除保护 |
-| 多平台 V2 采样 | DeepSeek、Kimi、豆包火山方舟、通义千问 DashScope、元宝搜索源 + 混元合成，原子冻结 V2 契约 |
-| 证据与语义指标 | 回答原文只追加留档，区分浏览来源与最终引用（`isCitation=true`），支持语义人工审核与按需全文解读 |
-| 官网审计与整改 | 保留网页源文件、受控截图和审计报告，强制执行技术审计重跑与客户官网抓取双轨验收 |
-| 内容运营与复测报告 | 客户知识不可变修订、自适应文章版本、独立内容审核与质量门禁、人工发布回执、逐字段同配置复测与冻结报告快照（HTML / 中文 PDF / Word / CSV / 归因） |
-| 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault、独立浏览器采样（`geo.browser-capture.v1`）、评论回复闭环与发布后自动复测 |
+| 可选云端 5 大联网 API | 按需启用 DeepSeek、Kimi、豆包火山方舟、通义千问 DashScope、元宝搜索源 + 混元合成以及 HRouter 云端模型，用于无人值守云端定时采集；与浏览器网页端批次严格隔离 |
+| 证据与确定性 V2 指标 | 回答原文只追加留档，区分浏览来源与最终引用（`isCitation=true`），支持本地零 Key 语义判定写回（`mcp_agent`，强校验原文 UTF-16 片段）与人工覆盖审核 |
+| 官网审计、整改与冻结报告 | 支持浏览器实测体检回传与服务端受控爬虫双轨体检、双轨整改验收、客户知识不可变修订、自适应文章写作与审核质检、人工发布回执、同配置配对复测及零 Key 冻结 HTML / 中文 PDF / Word / CSV 报告 |
+| 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault（支持 `0444` 只读本地镜像）、读者评论闭环与发布后自动复测 |
 
-元宝渠道采用“元宝搜索源 + 混元合成”。同配置复测减少条件差异，但不能单独证明整改的因果效果。
+## 🤖 纯 MCP 零 Key 与多 Agent 协作平台
 
-## 🤖 本地 MCP 与多 Agent 协作平台
+ZZ Geo `v0.2.0` 采用 **「纯 MCP 零 Key 优先 + 浏览器子智能体实测 + 极简只读 Dashboard 人工审批」** 架构（迁移 `0032`–`0039`）：
 
-ZZ Geo 采用 **「本地 Agent + MCP 驱动、界面极简只读 Dashboard + 人工审批」** 架构（迁移 `0032`–`0038`）：
+- **开箱即用的 46 工具本地 stdio MCP（`apps/mcp-server`）**：在仓库根目录运行 `corepack pnpm geo mcp-config` 复制 JSON 挂载到 Claude Code / Cursor / Codex / Antigravity，零 API Key 直连本机 `127.0.0.1:3010`（远端支持 `GEO_API_TOKEN` 或管理员口令），完整指引见 [apps/mcp-server/SKILL.md](apps/mcp-server/SKILL.md)。
+- **跨客户多平台并发隔离与诚实受阻**：多客户同时做 GEO 时，每个浏览器子智能体通过 `geo_claim_browser_capture` / `geo_release_browser_capture` 领取平台租约，后端自动执行全局单平台并发锁、冷却间隔与日上限控制，并下发强制空白会话隔离指令；遇登录墙或风控诚实回传 `login_required` / `challenge_required`。
+- **Agent 无关 CLI 接入与本地 Runner**：支持通过 **ACP（stdio JSON-RPC）** 或 **`cli-exec`** 接入任意 CLI Agent，本地 `@geo/runner` 提供 T2 隔离（`0700` 工作目录、剥离宿主密钥）、幂等工具调用与预算熔断。
+- **Obsidian 式三层知识库 Vault**：服务端 PostgreSQL 为唯一事实源，分 `raw`（只追加原始层）、`wiki`（双链图谱、中英文 GIN 全文检索、三档风险审批、一键回滚与失效联动）和 `schema`（仅人工可改），支持同步为本地 `0444` 只读 Obsidian Markdown 镜像。
+- **评论闭环与发布后自动复测**：覆盖 GitHub Issues / 公众号 / X / 站内评论的敏感转人工、公开知识引用校验与问答自动沉淀；发布工单人工复核为 `verified` 后自动校验客户官网域名并复用原基线完整 `config` 发起同配置 `retest`。
 
-- **开箱即用的本地 stdio MCP（`apps/mcp-server`）**：在仓库根目录运行 `corepack pnpm geo mcp-config` 即可复制标准 JSON 挂载到 Claude Code / Cursor / Codex / Antigravity，零配置直连本机 `127.0.0.1:3010`（远端支持 `GEO_API_TOKEN` 或管理员口令），同时将所有高风险审批权牢牢留在 Dashboard「审批中心」。
-
-ZZ Geo 已完整实现与现有 RBAC V2、客户项目隔离、证据不可变边界和人工审批门禁深度融合的多 Agent 协作平台（P0–P6），并提供「客户工作台 / Agent 协作 / 系统管理」顶栏三空间清爽导航：
-
-- **Agent 无关接入**：通过 **ACP（stdio JSON-RPC）** 或 **`cli-exec`** 接入 Claude Code、Codex CLI、DeepSeek Harness 或自研 CLI Agent；平台不替 Agent 选模型，自报模型与用量均标注未验证。
-- **本地 Runner、T2 隔离与受控 MCP 网关**：`@geo/runner` 本机出站长轮询接单，为 T2 任务提供 `0700` 独立目录、宿主密钥剥离及沙箱隔离，仅经本机回环 MCP 代理开放按任务能力最小权限绑定的工具，支持 `(run_id, tool_call_id)` 幂等与预算熔断。
-- **Obsidian 式三层知识库 Vault**：服务端 PostgreSQL 为唯一事实源，分 `raw`（只追加原始层）、`wiki`（双链图谱、中英文 GIN 全文检索、三档风险自动/人工审批、一键回滚与失效联动）和 `schema`（仅人工可改），并可同步为本地 `0444` 只读 Obsidian Markdown 镜像。
-- **MCP 驱动的 P4–P6 闭环与轻量化可视面板**：
-  - **P4 独立浏览器采样（`geo.browser-capture.v1`）**：Agent 通过受控 MCP 配置本机回环 CDP / WebBridge、执行本机无状态运行探针与 `dryRun` 预检，禁传 Cookie/密码、遇验证码诚实停机，绝不混入正式 API 指标。
-  - **P5 读者评论闭环**：订阅 GitHub Issues / 公众号 / X / 站内评论，敏感评论自动转人工，技术回复草稿强校验已批公开知识引用与禁因果承诺，须经人工审批后登记回执并自动向 Vault 沉淀 `answered_question` 笔记。
-  - **P6 发布后自动复测**：发布工单人工复核为 `verified` 自动发出 `publication.verified` 事件，强制校验回执属于客户官网域名并复用原基线完整 `config` 创建 `retest`，输出带非因果声明的配对观测区间。
-
-完整架构与实现清单见 [多 Agent 协作平台设计文档](docs/multi-agent-platform-design.md) 与 [操作手册第 16–21 章](docs/user-guide.md)。
+完整架构与实现清单见 [多 Agent 协作平台设计文档](docs/multi-agent-platform-design.md)、[架构与数据边界](docs/architecture.md) 与 [操作手册（23 章）](docs/user-guide.md)。
 
 ## 🚀 快速开始
 
-### 1. Docker 一键启动
+### 1. 零 Key 本地源码启动（最推荐，3 分钟跑通）
+
+要求 Node.js 24、Corepack、pnpm 11（推荐 macOS / Linux / Windows WSL；PGlite 仅用于本地开发与个人使用）：
+
+```bash
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @geo/worker exec playwright install chromium
+corepack pnpm geo setup
+corepack pnpm geo start
+```
+
+> macOS 自动使用系统钥匙串保存主密钥；Linux / WSL 首次初始化请先设置固定的 `GEO_DATA_DIR` 与 32 字节 Base64 `GEO_MASTER_KEY` 并妥善保存（切勿每次重启重新生成）。
+
+启动后访问本机只读 Dashboard：`http://127.0.0.1:3000/app/`（API 端口 `3010`，日志服务 `3020`），然后导出本地 MCP 配置挂载到你的 AI 客户端：
+
+```bash
+corepack pnpm geo mcp-config
+```
+
+挂载后无需填写任何第三方 API Key，直接对你的本地 Agent 说：「新建客户 `https://your-site.com` 并做一轮零 Key GEO」，Agent 会自动完成建档、浏览器采集、官网体检、V2 指标计算，并将诊断、整改与报告草稿送入 Dashboard **「审批中心」** 等你拍板。
+
+### 2. Docker 一键启动（适合团队/服务器自部署）
 
 参考 [Docker 一键启动](docs/docker-quickstart.md)：
 
@@ -104,47 +138,9 @@ ZZ Geo 已完整实现与现有 RBAC V2、客户项目隔离、证据不可变�
 bash docker/quickstart/start.sh
 ```
 
-Windows：`powershell -ExecutionPolicy Bypass -File docker/quickstart/start.ps1`。首次填写管理员邮箱，脚本生成随机密钥并启动九个服务。
+Windows：`powershell -ExecutionPolicy Bypass -File docker/quickstart/start.ps1`。首次输入管理员邮箱即自动生成随机密钥并启动九个服务，访问 `http://localhost:8080/app/`。如需云端定时无人值守采集，可在「系统与接入 → 云端密钥与模型（可选）」按需填入 5 家联网 API 与 HRouter 密钥。
 
-### 2. 配置供应商
-
-登录后先在平台设置配置供应商和 HRouter 模型，再建立客户与问题范围。采集、联网测试和模型调用可能产生费用。
-
-### 3. 采样、整改、复测
-
-确认问题并采样，核对证据与审计结果，人工发布整改内容，再用基线配置复测。
-
-### 本地源码开发
-
-要求 Node.js 24、Corepack、pnpm 11。命令在完整源码根目录执行。推荐 macOS、Linux 或 Windows WSL；PGlite 仅用于本地开发与测试。
-
-```bash
-corepack pnpm install --frozen-lockfile
-corepack pnpm --filter @geo/worker exec playwright install chromium
-```
-
-macOS 使用系统钥匙串保存主密钥。Linux/WSL 先提供一个安全保存的 32 字节 Base64 主密钥，并指定**新的独立数据目录**：
-
-```bash
-export GEO_DATA_DIR="$PWD/.geo-data"
-# 仅首次初始化生成；请安全保存并在后续启动使用同一个值。
-export GEO_MASTER_KEY="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))")"
-corepack pnpm geo setup
-corepack pnpm geo start
-```
-
-开发工作台默认在本机 3000 端口（`http://127.0.0.1:3000/app/`），API 在 3010 端口，日志服务在 3020 端口。启动前确认没有指向既有外部数据库的 `DATABASE_URL`；首次使用请保持未设置，使用新建 PGlite。**不要每次重启重新生成主密钥**，否则无法解密已保存的供应商凭据。原生 Windows 下进程调用兼容性有限，建议使用 WSL。
-
-### 启动本地 Runner 与编译 macOS 桌面客户端
-
-- **挂载本地 Runner 执行节点**（先在「Agent 协作 → Agent 与本地 Runner」签发令牌并一键复制启动命令）：
-
-```bash
-GEO_API_URL="http://127.0.0.1:3010" \
-GEO_RUNNER_TOKEN="<你的Runner令牌>" \
-GEO_VAULT_MIRROR_DIR="$HOME/zzgeo-vault-mirror" \
-corepack pnpm --filter @geo/runner start
-```
+### 3. 本地编译 macOS 桌面应用（`ZZ Geo.app`）与挂载本地 Runner
 
 - **编译直连本机后端的 macOS 桌面应用（`ZZ Geo.app`）**：
 
@@ -153,17 +149,27 @@ GEO_DESKTOP_SERVER_ORIGIN="http://127.0.0.1:3010" \
 corepack pnpm --filter @geo/desktop exec tauri build --bundles app -c '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
+- **挂载本地 Runner 执行节点（用于 ACP / Obsidian 只读镜像）**：
+
+```bash
+GEO_API_URL="http://127.0.0.1:3010" \
+GEO_RUNNER_TOKEN="<你的Runner令牌>" \
+GEO_VAULT_MIRROR_DIR="$HOME/zzgeo-vault-mirror" \
+corepack pnpm --filter @geo/runner start
+```
+
 服务器部署、备份、更新与回滚见[部署文档](docs/deployment.md)。
 
 ## 📚 开发文档
 
-- **[操作手册](docs/user-guide.md)**：全新重写 **26 个章节、25 张实际界面截图**（同源生成在线帮助中心与 A4 PDF）。
-- **[多 Agent 协作平台设计](docs/multi-agent-platform-design.md)**：P0–P6 完整蓝图、ACP/MCP 网关、T2 隔离、知识库 Vault、浏览器采样、评论与自动复测闭环。
-- **[架构与数据边界](docs/architecture.md)**：服务分工、证据与授权边界。
-- **[能力矩阵](docs/capability-matrix.md)**：全模块已实现能力与证据边界总览。
-- **[指标口径](docs/visibility-measurement-v2.md)**：分母、汇总和比较条件。
-- **[供应商适配](docs/search-provider-adapters.md)**：API 与采集协议。
-- **[授权内核 V2](docs/rbac-v2.md)** · **[内容运营](docs/content-operations.md)**：权限模型、知识版本与人工发布门禁。
+- **[v0.2.0 发布说明](docs/releases/v0.2.0.md)**：纯零 Key MCP 升级要点、HRouter 首轮真实公开实测与升级边界。
+- **[本地 MCP 接入与操作指南](apps/mcp-server/SKILL.md)**：46 个 MCP 工具完整调用顺序、跨客户平台并发租约与人工审批红线。
+- **[操作手册](docs/user-guide.md)**：**23 个章节、22 张真实界面截图**（同源生成在线帮助中心与 A4 PDF）。
+- **[架构与数据边界](docs/architecture.md)**：纯 MCP 零 Key 优先、单管理员客户隔离、服务分工与证据边界。
+- **[能力矩阵](docs/capability-matrix.md)**：全模块已实现能力与验证边界总览。
+- **[指标口径](docs/visibility-measurement-v2.md)**：V2 分母、汇总、`agent_browser` / `mcp_agent` 契约与配对比较条件。
+- **[多 Agent 协作平台设计](docs/multi-agent-platform-design.md)**：P0–P6 蓝图、ACP/MCP 网关、T2 隔离、知识库 Vault、评论与自动复测闭环。
+- **[供应商适配](docs/search-provider-adapters.md)** · **[内容运营](docs/content-operations.md)**：可选云端联网 API 协议、知识版本与人工发布门禁。
 - **[部署](docs/deployment.md) · [运维](docs/operations.md)**：服务器安装、恢复与排障。
 - **[贡献指南](CONTRIBUTING.md)**：贡献与验证要求。
 

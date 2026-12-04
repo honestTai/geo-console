@@ -20,6 +20,8 @@ powershell -ExecutionPolicy Bypass -File docker/quickstart/start.ps1
 
 启动完成访问 **http://localhost:8080/app/**。管理员密码在 `.quickstart/secrets/admin_password`，首次登录后修改密码。这个地址是你本机的服务，不是官方体验环境。默认只绑定本机，不对局域网或公网开放。
 
+> **零 Key 纯 MCP 模式**：v0.2.0 起，启动后无需配置任何第三方 API Key 即可使用本地 MCP（`corepack pnpm geo mcp-config`）连接本机或远端实例（远端配置 `GEO_API_TOKEN` 或管理员口令）运行浏览器子智能体 GEO 闭环；云端 5 大联网搜索 API 与 HRouter 均为可选高级项。
+
 如官方 npm 下载缓慢，可在启动前设置 `NPM_REGISTRY=https://registry.npmmirror.com`（PowerShell 使用 `$env:NPM_REGISTRY`）；锁文件和供应链校验不关闭。
 
 ## 日常操作

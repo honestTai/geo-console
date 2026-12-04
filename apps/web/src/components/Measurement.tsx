@@ -26,6 +26,19 @@ const labels: Record<string, string> = {
 	capture_contract_changed: "旧采集解析协议（只读）",
 };
 
+function measurementSurfaceCopy(batch: Batch, platforms: Array<{ platform: string }>) {
+	const isBrowser = batch.config?.captureMode === "agent_browser" || platforms.some((p) => p.platform.endsWith("_web"));
+	return isBrowser
+		? {
+				description: "通过本地浏览器网页端实测，不等同于手机应用；未完成和无法判断的回答不按零分补齐。",
+				badge: "采集口径：本地浏览器网页端（与云端 API 严格隔离）",
+			}
+		: {
+				description: "通过服务商接口测试，不等同于手机应用；未完成和无法判断的回答不按零分补齐。",
+				badge: "消费端 App：尚未采集（不计为 0）",
+			};
+}
+
 export function Measurement({
 	batch,
 	review = false,
@@ -132,11 +145,12 @@ export function Measurement({
 			setBusy(false);
 		}
 	}
+	const surfaceCopy = measurementSurfaceCopy(batch, platforms);
 	return (
 		<section aria-label="AI 回答分析">
 			<SectionTitle
 				title="AI 回答中的品牌表现"
-				description="通过服务商接口测试，不等同于手机应用；未完成和无法判断的回答不按零分补齐。"
+				description={surfaceCopy.description}
 				extra={
 					<Button
 						permission="agent.run"
@@ -151,7 +165,7 @@ export function Measurement({
 			/>
 			<Space wrap>
 				<Tag>{labels[status] ?? status}</Tag>
-				<span>消费端 App：尚未采集（不计为 0）</span>
+				<span>{surfaceCopy.badge}</span>
 			</Space>
 			{!compatible && (
 				<Alert

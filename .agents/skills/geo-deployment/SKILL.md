@@ -11,7 +11,7 @@ description: Install, deploy, upgrade, or roll back GEO Console locally or on Li
 
 多 Agent 协作平台（P1–P6）与单工作区开源清理新增增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql`、`0034_multi_agent_p2_gateway.sql`、`0035_multi_agent_p3_vault.sql`、`0036_multi_agent_p4_p6.sql` 与 `0037_single_workspace_no_multitenant.sql`（使用 PostgreSQL 内置 GIN 全文检索，无新增外部服务或服务端浏览器登录档案，移除多租户管理与机构授权上限、聚焦客户项目隔离），仅在新建 PGlite 或明确授权目标库执行；服务端 Compose 拓扑与暴露端口不变（`@geo/worker` 不依赖 `@geo/runner`），`@geo/runner` 在本机以 Node 24 长轮询 `/api/runner/v1/*`，可同步 `0444` 只读 Obsidian 镜像并探测本机回环 Chrome CDP（零凭据上传）。升级前备份包含 `0032–0037` 全部新表与策略。
 
-完整源码发行使用 AGPL-3.0-only。发布前生成与当前工作树一致的 `landing/source/zzgeo-source.zip` 和 SHA-256，随同官网/帮助一起发布；登录与账号区提供源码下载，公开官网/帮助只用邮件申请体验账号。25 张 current 截图和 26 章手册覆盖三空间工作台、核心 GEO 与多 Agent 协作平台全流程。操作见 `docs/public-distribution.md` 和 release workflow，不公开本 skill 中的主机信息。
+完整源码发行使用 AGPL-3.0-only。发布前生成与当前工作树一致的 `landing/source/zzgeo-source.zip` 和 SHA-256，随同官网/帮助一起发布；登录与账号区指向当前 GitHub Release（`v0.2.0`），公开官网/帮助只用邮件申请体验账号。22 张 current 实景截图（含 HRouter 公开实测案例）和 23 章手册覆盖纯 MCP 零 Key 优先、极简 2 空间 Dashboard、核心 GEO 与多 Agent 协作平台全流程。操作见 `docs/public-distribution.md` 和 release workflow，不公开本 skill 中的主机信息。
 
 先确定目标是本机开发环境、首次服务器安装、已有服务器升级，还是隔离恢复/回滚。以 `compose.yaml`、`deploy/install.sh` 和 `deploy/geo-console` 的当前行为为准。
 

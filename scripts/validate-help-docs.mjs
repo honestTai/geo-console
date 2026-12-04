@@ -62,4 +62,4 @@ for (const file of ["landing/index.html", "landing/licensing.html"]) {
 
 const login = await readFile("apps/web/src/components/Login.tsx", "utf8");
 assert.ok(!login.includes('href="/source/'));
-assert.ok(login.includes("https://github.com/honestTai/geo-console/releases/tag/v0.1.0"));
+assert.ok(login.includes("https://github.com/honestTai/geo-console/releases/tag/v0.2.0"));

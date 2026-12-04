@@ -1,6 +1,6 @@
 # ZZ Geo 操作手册
 
-> 版本：2026-12-04 · 共 23 章、22 张脱敏实际界面截图（保留真实空状态）。
+> 版本：v0.2.0（2026-12-04）· 共 23 章、22 张真实界面截图（含 HRouter 公开实测案例，保留真实空状态）。
 >
 > 本文档与在线帮助中心（`landing/help/index.html`）及 A4 PDF 手册（`landing/help/ZZ-Geo-操作手册.pdf`）由同一内容源 [`scripts/public-guide-data.mjs`](../scripts/public-guide-data.mjs) 生成。官方体验账号请邮件联系 `honest.tai@outlook.com`。
 
@@ -8,10 +8,10 @@
 
 1. [开始使用与部署选择](#1-start)（入门与部署）
 2. [客户看板大厅与 MCP 建档](#2-customers)（入门与部署）
-3. [密钥与模型配置](#3-settings)（入门与部署）
-4. [本地 MCP 接入中心（39 个全链路工具）](#4-mcp-connect)（入门与部署）
+3. [云端密钥与模型配置（可选高级项）](#3-settings)（入门与部署）
+4. [本地 MCP 接入中心（46 个零 Key 全链路工具）](#4-mcp-connect)（入门与部署）
 5. [项目总览与运营待办](#5-overview)（监测与证据）
-6. [AI 监测、V2 正式基线与同配置复测](#6-monitoring)（监测与证据）
+6. [AI 监测、浏览器正式批次与同配置复测](#6-monitoring)（监测与证据）
 7. [证据中心、语义审核与完整回答解读](#7-evidence)（监测与证据）
 8. [官网审计与可追溯快照](#8-audit)（监测与证据）
 9. [差距诊断](#9-diagnosis)（内容与整改）
@@ -21,7 +21,7 @@
 13. [发布工作台、人工交付与回执复核](#13-publications)（交付与复测）
 14. [复测报告与不可变文档交付](#14-report)（交付与复测）
 15. [业务归因与数据对照](#15-attribution)（交付与复测）
-16. [Agent 总控台、本地 Runner 与路由规则](#16-agent-platform)（多 Agent 协作平台）
+16. [审批中心、本地 Runner 与路由规则](#16-agent-platform)（多 Agent 协作平台）
 17. [总控 Mission 计划与人工业务门禁](#17-agent-missions)（多 Agent 协作平台）
 18. [结构化知识库 Vault 与 Obsidian 镜像](#18-agent-vault)（多 Agent 协作平台）
 19. [独立口径浏览器采样（MCP 驱动）](#19-agent-browser)（多 Agent 协作平台）
@@ -74,43 +74,43 @@ ZZ Geo 是完整开源（AGPL-3.0-only）的 AI 搜索监测、内容运营与�
 
 <a id="3-settings"></a>
 
-## 3. 密钥与模型配置
+## 3. 云端密钥与模型配置（可选高级项）
 
 **分组**：入门与部署
 
-监测采样、语义解析与文章质检均依赖真实供应商接口。「密钥与模型」是 Dashboard 中保留的唯一系统配置页面，所有密钥在服务端采用 AES-256-GCM 信封加密存储，不向前端或配置导出包回显明文。
+ZZ Geo v0.2.0 默认采用「纯 MCP 零 Key 优先」模式，不配置任何第三方 API Key 即可由本地 Agent 与浏览器子智能体跑通完整 GEO 闭环；若需要无人值守的云端定时批量监测或云端托管语义模型，可在「云端密钥与模型（可选）」按需配置。所有密钥在服务端采用 AES-256-GCM 信封加密存储，不向前端或配置导出包回显明文。
 
-![密钥与模型配置](../landing/help/assets/current/settings.jpg)
+![云端密钥与模型配置（可选高级项）](../landing/help/assets/current/settings.jpg)
 
 ### 操作步骤
 
-1. 进入「系统与接入 → 密钥与模型」，按需启用五大中文 AI 搜索监测平台：DeepSeek、Kimi、豆包（火山方舟）、通义千问（DashScope）以及元宝搜索源 + 混元合成，填入对应端点、真实密钥并从平台拉取可选模型。
-2. 配置 HRouter 端点、密钥、GPT 模型与思考强度（minimal / low / medium / high / xhigh），用于 V2 语义解析、报告叙述、质量检查与建档分析。
-3. 分别点击各平台的「测试连接」与 HRouter 的「测试联网搜索」；本地 Agent 也可通过 MCP 工具 geo_get_settings / geo_configure_provider / geo_test_provider 查询或自检配置状态。
-4. 跨环境迁移时可导出不含任何密钥的 JSON 平台配置包；导入目标环境时，缺少密钥的平台会自动保持停用状态，由管理员补齐密钥并测试后再启用。
+1. 零 Key 模式可直接跳过本页：保持 0 个已配置平台即可直接通过本地 MCP 启动浏览器子智能体采样与写回。
+2. 如需云端联网 API 定时采集，进入「系统与接入 → 云端密钥与模型（可选）」，按需启用五大中文 AI 搜索平台：DeepSeek、Kimi、豆包（火山方舟）、通义千问（DashScope）以及元宝搜索源 + 混元合成，填入真实密钥并拉取可用模型。
+3. 如需云端托管大模型解析与起草，可按需配置 HRouter 端点、密钥、GPT 模型与思考强度（minimal / low / medium / high / xhigh）；不配置时系统自动支持本地 MCP 零 Key 语义与草稿写回。
+4. 分别点击各平台的「测试连接」验证连通性；跨环境迁移时可导出不含密钥的 JSON 平台配置包，导入目标环境后未填密钥的平台保持停用。
 
-**完成后**：各搜索平台与 HRouter 均具备可验证的连接状态与模型配置，密钥加密持久化并可随时复测。
+**完成后**：零 Key 本地模式开箱即用，云端搜索平台与 HRouter 均支持按需启用、加密持久化与连通性自检。
 
-> **注意**：连接测试、联网核实与正式采集均会消耗第三方供应商真实额度。任一平台鉴权失败或余额耗尽时，系统如实保留失败状态，绝不静默切换其他平台或伪造回答。
+> **注意**：启用云端连接测试与云端 API 采集会消耗第三方供应商真实额度。任一平台鉴权失败或余额耗尽时，系统如实保留失败状态，绝不静默切换或伪造回答。
 
 <a id="4-mcp-connect"></a>
 
-## 4. 本地 MCP 接入中心（39 个全链路工具）
+## 4. 本地 MCP 接入中心（46 个零 Key 全链路工具）
 
 **分组**：入门与部署
 
-ZZ Geo 提供独立零新增外部依赖的本地 stdio MCP Server（apps/mcp-server，协议 2025-03-26），将客户建档、监测采样、官网审计、诊断整改、知识库 Vault、文章发布、报告归因与 P4–P6 扩展全部开放为 39 个高内聚工具，直接供 Claude Code / Cursor / Codex / Antigravity 调用。
+ZZ Geo 提供独立零新增外部依赖的本地 stdio MCP Server（apps/mcp-server，协议 2025-03-26），将客户建档、9 大 AI 网页平台浏览器批次、跨客户并发租约、零 Key 官网体检与 V2 语义打分、诊断整改、知识库 Vault、文章发布、报告冻结与 P4–P6 扩展全部开放为 46 个高内聚工具，直接供 Claude Code / Cursor / Codex / Antigravity 调用。
 
-![本地 MCP 接入中心（39 个全链路工具）](../landing/help/assets/current/mcp-connect.jpg)
+![本地 MCP 接入中心（46 个零 Key 全链路工具）](../landing/help/assets/current/mcp-connect.jpg)
 
 ### 操作步骤
 
-1. 进入「系统与接入 → MCP 接入」查看本机 API 状态、已启用搜索平台数、MCP 协议版本与待人工审批汇总。
+1. 进入「系统与接入 → MCP 接入」确认「零 Key 就绪」状态、支持的 9 个 AI 网页平台列表、MCP 协议版本与待人工审批汇总。
 2. 在仓库根目录运行 corepack pnpm geo mcp-config 一键打印含本机绝对路径的 JSON 配置，或在页面切换「通用 MCP JSON / Claude Code / 连接远端服务器」一键复制并粘贴至客户端配置。
-3. 本机开发模式下默认单管理员免登，挂载后即可零配置直连 http://127.0.0.1:3010；连接启用了口令的远端服务器时，在环境变量填入服务端 ≥16 位的 GEO_API_TOKEN 或 GEO_ADMIN_EMAIL + GEO_ADMIN_PASSWORD。
-4. 复制内置 Skill 指引（或让本地 Agent 直接调用 geo_workflow_guide / 读取资源 geo://guide/workflow），即可按客户 projectId 隔离执行完整 GEO 工作流。
+3. 本机开发模式下默认单管理员免登，挂载后零 API Key 直连 http://127.0.0.1:3010；连接远端服务器时，在环境变量填入服务端 ≥16 位的 GEO_API_TOKEN 或单管理员邮箱与口令。
+4. 让本地 Agent 读取内置 Skill 指引（geo_workflow_guide 或资源 geo://guide/workflow），即可按客户 projectId 隔离执行完整零 Key GEO 工作流。
 
-**完成后**：所有日常创建、配置与任务执行均由你熟悉的本地 Agent 驱动，Dashboard 保持极致清爽的只读看数与审批体验。
+**完成后**：无需任何第三方 API Key，所有日常创建、浏览器实测、语义写回与草稿准备均由本地 Agent 驱动，Dashboard 保持极致清爽的只读看数与人工审批体验。
 
 > **注意**：MCP 刻意不提供任何自批高风险门禁、Agent 草稿或对外回复的工具；凡涉及高风险审批，Agent 会调用 geo_list_pending_approvals 提示用户打开 Dashboard「审批中心」人工批准。
 
@@ -137,24 +137,24 @@ ZZ Geo 提供独立零新增外部依赖的本地 stdio MCP Server（apps/mcp-se
 
 <a id="6-monitoring"></a>
 
-## 6. AI 监测、V2 正式基线与同配置复测
+## 6. AI 监测、浏览器正式批次与同配置复测
 
 **分组**：监测与证据
 
-AI 监测通过五家官方联网 API 对已确认问题进行采样，并执行严格的 V2 测量契约（geo.visibility-measurement.v2）。批次创建时原子冻结客户信息、竞品、问题、平台、重复次数、时间窗、适配器版本及语义解析契约。
+AI 监测同时支持零 Key 本地浏览器网页端正式批次（agent_browser，覆盖 9 大 AI 网页平台）与可选的 5 家云端联网 API（llm_search_api），两种口径严格执行 V2 冻结契约（geo.visibility-measurement.v2）且互斥隔离、永不混比。
 
-![AI 监测、V2 正式基线与同配置复测](../landing/help/assets/current/monitoring.jpg)
+![AI 监测、浏览器正式批次与同配置复测](../landing/help/assets/current/monitoring.jpg)
 
 ### 操作步骤
 
-1. 在「AI 监测」页点击发起监测：初步调研选择「售前快审」（每平台每题采样 1 次，仅作时点有限参考）；长期跟踪选择「新建正式基线」（默认多次重复并支持分时采样窗口）。
-2. 在「批次记录」面板查看实时任务进度：页面分别展示已存证样本、已结束任务、下一采样窗口等待时间、额度阻断状态与语义解析覆盖率。
-3. 内容整改并上线后，选中原「正式基线」批次并点击「按此条件复测」，系统逐字段复用原基线冻结配置创建 retest 批次，用于计算共同有效问题的配对差值与 95% 置信区间。
-4. 切换顶部分段面板分别查看「同配置趋势」、「周期监测」（可配置定时自动复测或范围变化时自动建立新基线）与「调用成本」（仅累加已知费用，未知费用保持 null）。
+1. 零 Key 模式：本地 Agent 调用 geo_create_capture_batch（captureMode=agent_browser）冻结问题、竞品与目标网页平台，通过 geo_claim_browser_capture 领取跨客户安全的单平台并发/冷却租约，在空白独立会话提问并经 geo_submit_batch_capture 回传原文与可点击引用链接。
+2. 零 Key 语义计算：批次采集完成后，本地 Agent 逐条审阅原文并调用 geo_submit_semantic_judgments 提交带精确原文片段的 V2 语义判定（semantic.modelProvider=mcp_agent），后端严格校验原文偏移与品牌白名单后即时生成确定性 V2 MetricSnapshot。
+3. 可选云端 API 模式：配置云端搜索密钥后也可创建 llm_search_api 正式基线（支持 0/4/24h 分时窗口与周期自动监测）；页面实时展示存证样本、已结束任务、解析覆盖率与已知调用成本。
+4. 内容整改上线后，通过「按此条件复测」（或 MCP retest）逐字段复用原基线冻结配置创建复测批次，计算共同有效问题的配对差值与 95% 置信区间。
 
-**完成后**：获得配置完全冻结、证据不可变、可追踪解析覆盖率与真实调用成本的监测批次及配对漂移数据。
+**完成后**：获得配置完全冻结、证据不可变、口径严格隔离的监测批次与确定性 V2 指标及配对漂移数据。
 
-> **注意**：API 采样不等同于消费端 App 展示；元宝渠道固定披露为「元宝搜索源 + 混元合成」。额度耗尽仅收尾本批次该平台未执行任务，不改动已有证据；适配器版本升级后，旧基线不再参与新复测，请新建正式基线。
+> **注意**：浏览器网页端批次与云端 API 批次均不等同于手机 App 个性化展示；遇登录墙或验证码须如实提交 login_required / challenge_required，绝不绕过反爬或伪造回答。
 
 <a id="7-evidence"></a>
 
@@ -183,7 +183,7 @@ AI 监测通过五家官方联网 API 对已确认问题进行采样，并执行
 
 **分组**：监测与证据
 
-官网审计检查客户站点的 HTTPS、robots.txt、XML Sitemap（含有限嵌套与压缩格式）、llms.txt、标题、Canonical、结构化 Schema 与联系方式，并留存可按项目授权调阅的源文件、受控截图与独立审计报告。
+官网审计检查客户站点的 HTTPS、robots.txt、XML Sitemap（含有限嵌套与压缩格式）、llms.txt、标题、Canonical、结构化 Schema 与联系方式，同时支持服务端受控爬虫与零 Key 浏览器子智能体实测提交（geo_submit_website_audit），并留存可按项目调阅的审计快照与报告。
 
 ![官网审计与可追溯快照](../landing/help/assets/current/audit.jpg)
 
@@ -204,7 +204,7 @@ AI 监测通过五家官方联网 API 对已确认问题进行采样，并执行
 
 **分组**：内容与整改
 
-差距诊断结合已完成 V2 批次的回答证据、信源缺口与官网审计结果，先输出确定性规则诊断，再按需调用 HRouter Agent 生成引用逐条校验的诊断与整改建议草稿。
+差距诊断结合已完成 V2 批次的回答证据、信源缺口与官网审计结果，先输出确定性规则诊断（geo_diagnose_batch），再由本地 Agent 零 Key 提交（geo_submit_agent_draft）或按需调用云端 HRouter 生成引用逐条校验的诊断与整改建议草稿。
 
 ![差距诊断](../landing/help/assets/current/diagnosis.jpg)
 
@@ -315,8 +315,8 @@ AI 监测通过五家官方联网 API 对已确认问题进行采样，并执行
 ### 操作步骤
 
 1. 在「复测报告」选择目标批次，核对采集覆盖率、解析状态与所绑定的当前 MetricSnapshot 版本。
-2. 按单一可续跑工作流依次推进：生成报告叙述 → 人工审核叙述 → 自动排队绑定该叙述版本的质量检查 → 人工批准质检（若质检被阻断，点击「重新生成叙述」而非重复质检同一稿件）。
-3. 两次人工审批通过后，系统幂等冻结报告 Payload 与 SHA-256 哈希并排队生成 PDF 与 Word（若前台等待超过 2 分钟，页面转为后台队列提示并自动轮询，不误报失败）。
+2. 按单一可续跑工作流依次推进：零 Key 模式下由本地 Agent 通过 geo_submit_agent_draft 提交报告叙述（或云端 HRouter 生成）→ 人工在 Dashboard 审批叙述 → 提交绑定该叙述版本的质量检查 → 人工批准质检。
+3. 两次人工审批通过后，系统幂等冻结报告 Payload 与 SHA-256 哈希并生成 HTML、中文 PDF 与 Word（全程支持零第三方 API Key）。
 4. 在线核对所有 `[n]` 证据编号均可点击回溯至证据中心原文后，下载 PDF/Word 或创建带有效期的只读分享链接（数据库仅存 token 哈希，随时可撤销）。
 
 **完成后**：交付与冻结证据完全一致的客户版正式报告与可追溯附录，任何后续改动都不会篡改历史报告快照。
@@ -345,13 +345,13 @@ AI 监测通过五家官方联网 API 对已确认问题进行采样，并执行
 
 <a id="16-agent-platform"></a>
 
-## 16. Agent 总控台、本地 Runner 与路由规则
+## 16. 审批中心、本地 Runner 与路由规则
 
 **分组**：多 Agent 协作平台
 
-在顶栏切换到独立「Agent 协作」空间（P1–P2），通过左侧「审批与总控 / 知识与业务闭环 / 执行与运维」三组导航，以 CLI 形态接入任意第三方或自研 Agent（Claude Code、Codex CLI、DeepSeek Harness 或内置最小 CLI）；服务端负责授权、事件路由与任务编排，推理与执行落在本地 Runner 沙箱中。
+在顶栏切换到「系统与接入 → 审批中心」，统一汇聚高风险业务门禁、MCP 零 Key 诊断/整改/报告草稿、对外评论回复与知识库 Vault 核准，同时支持以 CLI 形态接入 ACP / cli-exec 本地 Runner（P1–P2），把推理与执行留在本地沙箱、把最终拍板留在界面。
 
-![Agent 总控台、本地 Runner 与路由规则](../landing/help/assets/current/agent-platform.jpg)
+![审批中心、本地 Runner 与路由规则](../landing/help/assets/current/agent-platform.jpg)
 
 ### 操作步骤
 

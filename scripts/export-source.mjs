@@ -3,7 +3,7 @@ import { lstat, mkdir, readFile, realpath, readdir, writeFile } from "node:fs/pr
 import { resolve, dirname, relative, isAbsolute, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const rootFiles = ["README.md", "LICENSE.md", "NOTICE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "turbo.json", "biome.json", "compose.yaml", ".env.example", ".gitignore", ".dockerignore"];
+const rootFiles = ["README.md", "README.zh-CN.md", "LICENSE.md", "NOTICE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "turbo.json", "biome.json", "compose.yaml", ".env.example", ".gitignore", ".dockerignore"];
 const roots = ["apps", "packages", "deploy", "docker", "scripts", "tools", "landing", "docs"];
 const excluded = new Set(["node_modules", "dist", "target", "gen", "coverage", "output", "secrets", "server-backups", "__pycache__", "source", "screenshots", "interactive"]);
 const privateDocs = new Set(["full-audit-2026-09-06.md", "rbac-demo-verification-2026-09-06.md"]);

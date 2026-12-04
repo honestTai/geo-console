@@ -121,6 +121,14 @@ export function failureExplanation(code: string | null | undefined): { reason: s
 		rate_limited: ["服务商请求频率受限", "降低并发或等待限流恢复，再新建测试。"],
 		timeout: ["服务商响应超时", "检查请求耗时和服务商状态，不要把超时解释为品牌未被提及。"],
 		provider_error: ["服务商请求失败", "查看该次失败记录的具体错误，再处理对应问题；不预设登录或官网故障。"],
+		login_required: [
+			"目标平台要求登录才能继续访问",
+			"请在受控登录态下重试，或改用支持匿名访问的平台；不会绕过登录门禁。",
+		],
+		challenge_required: [
+			"目标平台触发安全验证或风控拦截",
+			"已诚实停止本次采集，请稍后降频重试；严禁绕过验证码或反爬校验。",
+		],
 	};
 	const [reason, action] = rows[code ?? ""] ?? [
 		"本次回答未通过采集检查",
@@ -135,7 +143,7 @@ export type ExplainableMetrics = {
 	validSamples: number;
 	expectedSamples: number;
 	failedSamples: number;
-	contract?: { sampling: { mode: string } };
+	contract?: { sampling: { mode: string }; surfaces?: { consumerApp?: { enabled: boolean } } };
 };
 export type ExplanationConfig = {
 	project: { name: string; aliases: string[] };
@@ -207,10 +215,17 @@ export function explainMeasurement(
 		};
 	});
 	const complete = captures.filter((c) => c.status === "complete");
+	const isBrowserSurface =
+		metrics.contract?.surfaces?.consumerApp?.enabled === true ||
+		captures.some((c) => c.captureMode === "agent_browser");
 	return {
 		status: measurementStatusLabel(metrics.overall.status),
 		quick,
-		scope: `${config.prompts.length} 个问题，每个平台每题计划 ${config.repeats} 次，共 ${platforms.length} 个已配置平台。通过服务商接口测试，不代表手机应用或所有 AI 产品。`,
+		scope: `${config.prompts.length} 个问题，每个平台每题计划 ${config.repeats} 次，共 ${platforms.length} 个已配置平台。${
+			isBrowserSurface
+				? "通过本地浏览器网页端实测，不代表手机应用或所有 AI 产品。"
+				: "通过服务商接口测试，不代表手机应用或所有 AI 产品。"
+		}`,
 		limitation: quick
 			? `本轮是快速检测，只用于初步排查；${config.repeats === 1 ? "没有重复测试，" : ""}未计算波动范围，不能判断长期排名或优化效果。`
 			: "只代表本次问题、平台和时间条件；波动范围无法计算时，不判断稳定排名或显著变化。",
