@@ -276,9 +276,15 @@
 
 .rbac-split {
 	display: grid;
-	grid-template-columns: minmax(270px, 0.72fr) minmax(440px, 1.28fr);
-	gap: 18px;
+	grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.28fr);
+	gap: 16px;
 	align-items: start;
+}
+
+@media (max-width: 1020px) {
+	.rbac-split {
+		grid-template-columns: 1fr;
+	}
 }
 
 .rbac-list {
@@ -683,8 +689,8 @@ a {
 
 .project-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-	gap: 24px;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 16px;
 }
 
 .card-arrow {

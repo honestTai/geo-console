@@ -1,4 +1,4 @@
-/* White navigation, compact header and an unframed work area. */
+/* 精简三空间桌面端自适应外壳 */
 .app-shell {
 	min-height: 100vh;
 }
@@ -20,14 +20,14 @@
 	flex: 1;
 	display: flex;
 	flex-direction: column;
-	padding: var(--space-4) var(--space-3) var(--space-3);
+	padding: 12px 10px 10px;
 	overflow: hidden;
 	min-height: 0;
 	height: 100%;
 }
 
 .app-sider .app-sider-brand {
-	padding: 2px 8px var(--space-3);
+	padding: 2px 6px 10px;
 }
 
 .app-sider-brand strong {
@@ -39,7 +39,10 @@
 }
 
 .app-sider .app-sider-switch {
-	margin: 0 0 var(--space-3);
+	margin: 0 0 10px;
+	min-height: 34px;
+	padding: 0 10px;
+	font-size: 12.5px;
 	background: var(--surface-2);
 	border: 1px solid var(--line);
 	color: var(--ink-2);
@@ -50,7 +53,6 @@
 	border-color: var(--brand-line);
 }
 
-/* 品牌与返回按钮固定，菜单过长时只有菜单区滚动 */
 .app-sider .app-sider-menu {
 	flex: 1;
 	min-height: 0;
@@ -63,20 +65,20 @@
 }
 
 .app-sider .app-sider-menu .ant-menu-item {
-	border-radius: 8px;
-	margin-block: 2px;
+	border-radius: 7px;
+	margin-block: 1px;
 	width: 100%;
+	font-size: 13px;
 }
 
 .app-sider .app-sider-menu .ant-menu-item-group-title {
 	font-size: 11px;
 	letter-spacing: 0;
-	text-transform: uppercase;
-	padding: var(--space-3) 10px var(--space-1);
+	padding: 10px 10px 4px;
 }
 
 .app-sider .app-sider-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
-	padding-top: var(--space-1);
+	padding-top: 2px;
 }
 
 .app-sider-drawer .app-sider-inner {
@@ -92,13 +94,14 @@
 	position: sticky;
 	top: 0;
 	z-index: 20;
-	height: 64px;
+	height: 54px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-4);
-	padding: 0 32px;
-	background: rgba(255, 255, 255, 0.92);
+	flex-wrap: nowrap;
+	gap: 12px;
+	padding: 0 clamp(14px, 2.4vw, 28px);
+	background: rgba(255, 255, 255, 0.94);
 	backdrop-filter: blur(8px);
 	border-bottom: 1px solid var(--line);
 }
@@ -106,8 +109,9 @@
 .topbar-left {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
+	gap: 10px;
 	min-width: 0;
+	flex: 1 1 auto;
 }
 
 .topbar-menu {
@@ -117,6 +121,7 @@
 	border-radius: var(--radius-s);
 	color: var(--ink-2);
 	display: inline-flex;
+	flex-shrink: 0;
 }
 
 .topbar-menu:hover {
@@ -126,17 +131,18 @@
 .topbar-project {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: 8px;
 	min-width: 0;
+	overflow: hidden;
 }
 
 .topbar-project strong {
-	font-size: 15px;
-	font-weight: 700;
+	font-size: 14px;
+	font-weight: 650;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	max-width: 360px;
+	max-width: 240px;
 }
 
 .topbar-domain.ant-tag {
@@ -144,20 +150,24 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	font-size: 12px;
+	font-size: 11.5px;
 	color: var(--ink-3);
 	background: var(--surface-2);
 	border-color: transparent;
+	flex-shrink: 0;
 }
 
 .topbar-right {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
+	gap: 8px;
+	flex-shrink: 0;
 }
 
 .topbar-help.ant-btn {
 	color: var(--ink-3);
+	width: 32px;
+	height: 32px;
 }
 
 .topbar-help.ant-btn:hover {
@@ -166,12 +176,17 @@
 }
 
 .workspace {
-	padding: 32px 48px 48px;
+	padding: clamp(16px, 2vw, 24px) clamp(16px, 2.6vw, 32px) 36px;
 	min-width: 0;
 	max-width: var(--content-max);
 	width: 100%;
 	margin: 0 auto;
 }
+
+.workspace.workspace-wide {
+	max-width: 1600px;
+}
+
 .topbar-customer,
 .topbar-view {
 	border: 0;
@@ -181,73 +196,42 @@
 	color: var(--ink-2);
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	min-width: 0;
 }
+
 .topbar-customer:hover,
 .topbar-view:hover {
 	color: var(--brand);
 }
+
 .topbar-view {
-	padding-left: 16px;
-	margin-left: 8px;
+	padding-left: 12px;
+	margin-left: 6px;
 	border-left: 1px solid var(--line);
 	font-size: 13px;
 }
+
 .topbar-customer:focus-visible,
 .topbar-view:focus-visible {
 	outline: 2px solid var(--brand);
 	outline-offset: 4px;
-}
-@media (max-width: 600px) {
-	.topbar-view {
-		display: none;
-	}
-}
-
-.workspace.workspace-wide {
-	max-width: 1600px;
 }
 
 .app-shell-alert {
 	margin-bottom: var(--space-4);
 }
 
-@media (max-width: 900px) {
-	.topbar {
-		padding: 0 var(--space-4);
-	}
-
-	.topbar-project strong {
-		max-width: 200px;
-	}
-
-	.topbar-domain {
-		display: none;
-	}
-
-	.workspace {
-		padding: var(--space-4) var(--space-4) var(--space-7);
-	}
-}
-
-@media (max-width: 600px) {
-	.topbar-project strong {
-		max-width: 150px;
-		font-size: 14px;
-	}
-}
-
 .topbar-subtitle {
 	color: var(--ink-4);
-	font-size: 12.5px;
+	font-size: 12px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .topbar-static-title {
-	font-size: 14.5px;
+	font-size: 14px;
 	font-weight: 650;
 	color: var(--ink);
 	white-space: nowrap;
@@ -257,9 +241,9 @@
 .space-switcher {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 4px;
-	border-radius: 10px;
+	gap: 3px;
+	padding: 3px;
+	border-radius: 9px;
 	background: var(--surface-2);
 	border: 1px solid var(--line);
 	flex-shrink: 0;
@@ -268,14 +252,14 @@
 .space-switcher-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	height: 30px;
-	padding: 0 12px;
+	gap: 5px;
+	height: 28px;
+	padding: 0 10px;
 	border: 0;
-	border-radius: 7px;
+	border-radius: 6px;
 	background: transparent;
 	color: var(--ink-2);
-	font-size: 13px;
+	font-size: 12.5px;
 	font-weight: 500;
 	cursor: pointer;
 	white-space: nowrap;
@@ -287,7 +271,7 @@
 
 .space-switcher-btn:hover {
 	color: var(--ink);
-	background: rgba(255, 255, 255, 0.7);
+	background: rgba(255, 255, 255, 0.72);
 }
 
 .space-switcher-btn.active {
@@ -316,9 +300,9 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 20px;
-	height: 18px;
-	padding: 0 6px;
+	min-width: 18px;
+	height: 17px;
+	padding: 0 5px;
 	border-radius: 999px;
 	background: var(--brand-soft, #dbeafe);
 	color: var(--brand-strong, #1d4ed8);
@@ -336,9 +320,10 @@
 	border-radius: 999px;
 	background: var(--surface-2);
 	border: 1px solid var(--line);
-	font-size: 12.5px;
+	font-size: 12px;
 	color: var(--ink-2);
 	white-space: nowrap;
+	flex-shrink: 0;
 }
 
 .topbar-context-pill button {
@@ -354,14 +339,25 @@
 	text-decoration: underline;
 }
 
-@media (max-width: 900px) {
-	.topbar-subtitle,
-	.topbar-static-title {
+@media (max-width: 1120px) {
+	.topbar-domain,
+	.topbar-subtitle {
 		display: none;
 	}
 
+	.topbar-project strong {
+		max-width: 160px;
+	}
+}
+
+@media (max-width: 680px) {
 	.space-switcher-btn {
-		padding: 0 8px;
+		padding: 0 7px;
 		font-size: 12px;
+	}
+
+	.topbar-view,
+	.topbar-static-title {
+		display: none;
 	}
 }

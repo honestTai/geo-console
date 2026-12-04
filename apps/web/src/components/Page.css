@@ -6,15 +6,14 @@
 	display: flex;
 	justify-content: space-between;
 	align-items: flex-start;
-	gap: 24px;
+	gap: 12px 20px;
 	flex-wrap: wrap;
-	margin-bottom: 26px;
-	min-height: 64px;
+	margin-bottom: 18px;
 }
 
 .page-head-text {
 	min-width: 0;
-	flex: 1 1 420px;
+	flex: 1 1 320px;
 }
 
 .page-breadcrumb {
@@ -41,27 +40,28 @@
 }
 
 .page-title.ant-typography {
-	margin: 0 0 6px;
-	font-size: 30px;
-	line-height: 1.2;
+	margin: 0 0 4px;
+	font-size: 24px;
+	line-height: 1.25;
 	font-weight: 700;
 	letter-spacing: 0;
 }
 
 .page-description.ant-typography {
 	margin: 0;
-	max-width: 760px;
+	max-width: 720px;
+	font-size: 13px;
 }
 
 .page-extra {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
 	flex-wrap: wrap;
-	padding-top: 8px;
+	padding-top: 2px;
 }
 .page-extra .ant-btn {
-	min-height: 40px;
+	min-height: 36px;
 }
 .page-body > .ant-table-wrapper,
 .page-body > .ant-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane > .ant-table-wrapper {

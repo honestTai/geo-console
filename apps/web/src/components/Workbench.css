@@ -1,10 +1,16 @@
 /* AI 工作台：左侧会话列表 + 主区对话流 + 右侧执行进度 */
 .wb-layout {
 	display: grid;
-	grid-template-columns: 260px minmax(0, 1fr);
-	gap: 24px;
-	height: max(640px, calc(100dvh - 210px));
-	max-height: 920px;
+	grid-template-columns: 224px minmax(0, 1fr);
+	gap: 16px;
+	height: clamp(460px, calc(100dvh - 156px), 860px);
+}
+
+@media (max-width: 1080px) {
+	.wb-layout {
+		grid-template-columns: 188px minmax(0, 1fr);
+		gap: 12px;
+	}
 }
 
 .wb-sessions {

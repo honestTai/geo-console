@@ -1,10 +1,132 @@
-/* 项目首页：antd Card 网格 + 新建占位卡 + 建档弹窗表单 */
+/* 精简自适应客户大厅（与三空间顶栏 54px 统一） */
+.project-home-shell {
+	min-height: 100vh;
+	background: var(--bg);
+	display: flex;
+	flex-direction: column;
+}
+
+.project-home-topbar {
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	height: 54px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	gap: 12px;
+	padding: 0 clamp(14px, 2.4vw, 28px);
+	background: rgba(255, 255, 255, 0.94);
+	backdrop-filter: blur(8px);
+	border-bottom: 1px solid var(--line);
+}
+
+.project-home-brand-row {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
+}
+
+.project-home-topbar .brand small {
+	color: var(--ink-3);
+}
+
+.project-home-topbar .home-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+.project-home-body {
+	width: 100%;
+	max-width: 1240px;
+	margin: 0 auto;
+	padding: clamp(18px, 2.4vw, 28px) clamp(16px, 2.8vw, 32px) 40px;
+}
+
+.home-title-row {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px 20px;
+	margin-bottom: 18px;
+}
+
+.home-title-row h1 {
+	margin: 0 0 4px;
+	font-size: 24px;
+	line-height: 1.25;
+	font-weight: 700;
+}
+
+.home-title-row p {
+	margin: 0;
+	font-size: 13px;
+}
+
 .project-home-search {
-	max-width: 340px;
+	width: 260px;
+	max-width: 100%;
 }
 
 .project-home-count {
-	font-size: 13px;
+	font-size: 12.5px;
+	color: var(--ink-3);
+}
+
+.onboarding-strip {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+	margin: 0 0 18px;
+}
+
+.onboarding-step {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 14px 16px;
+	border-radius: 10px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+	box-shadow: var(--shadow-1);
+}
+
+.onboarding-step-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.onboarding-step-index {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 999px;
+	background: var(--brand-soft, #dbeafe);
+	color: var(--brand-strong, #1d4ed8);
+	font-size: 11.5px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.onboarding-step strong {
+	font-size: 13.5px;
+	color: var(--ink);
+}
+
+.onboarding-step p {
+	margin: 0;
+	flex: 1;
+	font-size: 12.5px;
+	line-height: 1.5;
 	color: var(--ink-3);
 }
 
@@ -20,8 +142,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	min-height: 196px;
-	padding: 24px;
+	min-height: 168px;
+	padding: 18px 20px;
 }
 
 .project-home-card:hover {
@@ -48,7 +170,7 @@
 }
 
 .project-home-card .project-home-card-name {
-	margin: 8px 0 0;
+	margin: 6px 0 0;
 }
 
 .project-home-card-stats {
@@ -56,13 +178,13 @@
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 8px;
 	margin-top: auto;
-	padding-top: 12px;
+	padding-top: 10px;
 	border-top: 1px solid var(--line);
 }
 
 .project-home-card-stats span {
 	display: block;
-	font-size: 12px;
+	font-size: 11.5px;
 	color: var(--ink-4);
 }
 
@@ -89,13 +211,13 @@
 .project-home-card-new .ant-card-body {
 	align-items: center;
 	justify-content: center;
-	gap: 10px;
+	gap: 8px;
 	color: var(--ink-3);
 }
 
 .project-home-modal-title {
 	margin-top: 4px;
-	font-size: 18px;
+	font-size: 17px;
 	font-weight: 650;
 }
 
@@ -113,70 +235,16 @@
 	grid-column: 1 / -1;
 }
 
-.project-home-brand-row {
-	display: flex;
-	align-items: center;
-	gap: 20px;
-	flex-wrap: wrap;
-}
-
-.project-home .home-title p {
-	margin: 6px 0 0;
-	font-size: 13.5px;
-}
-
-.onboarding-strip {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 16px;
-	margin: 0 0 24px;
-}
-
-.onboarding-step {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 12px;
-	padding: 18px 20px;
-	border-radius: 10px;
-	border: 1px solid var(--line);
-	background: var(--surface);
-	box-shadow: var(--shadow-1);
-}
-
-.onboarding-step-index {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	border-radius: 999px;
-	background: var(--brand-soft, #dbeafe);
-	color: var(--brand-strong, #1d4ed8);
-	font-size: 12.5px;
-	font-weight: 700;
-}
-
-.onboarding-step-body {
-	flex: 1;
-}
-
-.onboarding-step-body strong {
-	display: block;
-	font-size: 14.5px;
-	color: var(--ink);
-	margin-bottom: 4px;
-}
-
-.onboarding-step-body p {
-	margin: 0;
-	font-size: 12.5px;
-	line-height: 1.55;
-	color: var(--ink-3);
-}
-
 @media (max-width: 900px) {
+	.project-home-topbar .brand small {
+		display: none;
+	}
+
 	.onboarding-strip {
 		grid-template-columns: 1fr;
+	}
+
+	.project-home-search {
+		width: 100%;
 	}
 }

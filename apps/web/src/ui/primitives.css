@@ -4,10 +4,10 @@
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
-	gap: var(--space-3) var(--space-5);
+	gap: var(--space-2) var(--space-4);
 	flex-wrap: wrap;
-	margin: var(--space-7) 0 var(--space-4);
-	padding-bottom: var(--space-3);
+	margin: 22px 0 12px;
+	padding-bottom: 10px;
 	border-bottom: 1px solid var(--line);
 }
 
@@ -56,10 +56,10 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3) var(--space-4);
+	gap: var(--space-2) var(--space-3);
 	flex-wrap: wrap;
-	margin-bottom: 24px;
-	padding-bottom: 20px;
+	margin-bottom: 16px;
+	padding-bottom: 14px;
 	border-bottom: 1px solid var(--line);
 }
 
@@ -103,14 +103,14 @@
 	--kpi-columns: 5;
 	display: grid;
 	grid-template-columns: repeat(var(--kpi-columns), minmax(0, 1fr));
-	gap: 24px;
+	gap: 14px;
 }
 
 .kpi-card {
 	background: var(--surface);
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
-	padding: 22px 24px;
+	padding: 16px 18px;
 	box-shadow: var(--shadow-1);
 	display: grid;
 	gap: 4px;
@@ -272,11 +272,13 @@
 	overflow: auto;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
 	.kpi-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+}
 
+@media (max-width: 900px) {
 	.filter-bar-fields > .ant-input-affix-wrapper,
 	.filter-bar-fields > .ant-input,
 	.filter-bar-fields > .ant-select,

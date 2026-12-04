@@ -47,15 +47,25 @@ const groupOrder = [
 	"系统管理",
 ];
 
-function useNarrow(): boolean {
-	const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+type ViewportBand = "drawer" | "rail" | "compact" | "wide";
+
+function readViewportBand(): ViewportBand {
+	if (typeof window === "undefined") return "wide";
+	const w = window.innerWidth;
+	if (w < 768) return "drawer";
+	if (w < 960) return "rail";
+	if (w < 1200) return "compact";
+	return "wide";
+}
+
+function useViewportBand(): ViewportBand {
+	const [band, setBand] = useState<ViewportBand>(readViewportBand);
 	useEffect(() => {
-		const query = window.matchMedia("(max-width: 900px)");
-		const listener = (event: MediaQueryListEvent) => setNarrow(event.matches);
-		query.addEventListener("change", listener);
-		return () => query.removeEventListener("change", listener);
+		const onResize = () => setBand(readViewportBand());
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
 	}, []);
-	return narrow;
+	return band;
 }
 
 function renderItemLabel(item: ShellNavigationItem<string>): ReactNode {
@@ -85,7 +95,7 @@ function buildMenuItems<Key extends string>(
 	if (ordered.length <= 1 || collapsed)
 		return navigation.map((item) => ({
 			key: item.id,
-			icon: <item.icon size={18} />,
+			icon: <item.icon size={17} />,
 			label: collapsed ? item.label : renderItemLabel(item),
 		}));
 	return ordered.map(([group, items]) => ({
@@ -94,7 +104,7 @@ function buildMenuItems<Key extends string>(
 		label: group,
 		children: items.map((item) => ({
 			key: item.id,
-			icon: <item.icon size={18} />,
+			icon: <item.icon size={17} />,
 			label: renderItemLabel(item),
 		})),
 	}));
@@ -153,6 +163,8 @@ function TopbarContext<Key extends string>({
 	onSwitchProject?(): void;
 	onSelectView(view: Key): void;
 }) {
+	const hasSpaces = Boolean(spaces && spaces.length > 1);
+	if (!project && !contextExtra && hasSpaces) return null;
 	return (
 		<div className="topbar-project">
 			{onSwitchProject && project ? (
@@ -166,16 +178,16 @@ function TopbarContext<Key extends string>({
 					<strong>{title ?? project.name}</strong>
 				</button>
 			) : (
-				title && <strong className="topbar-static-title">{title}</strong>
+				!hasSpaces && title && <strong className="topbar-static-title">{title}</strong>
 			)}
 			{project?.domain && (
 				<Tag className="topbar-domain" icon={<IconGlobe size={13} />}>
 					{project.domain}
 				</Tag>
 			)}
-			{!project && subtitle && <span className="topbar-subtitle">{subtitle}</span>}
+			{!project && !hasSpaces && subtitle && <span className="topbar-subtitle">{subtitle}</span>}
 			{contextExtra}
-			{!spaces && navigation.length > 0 && (
+			{!hasSpaces && navigation.length > 0 && (
 				<Dropdown
 					menu={{
 						items: navigation.map((item) => ({ key: item.id, label: item.label })),
@@ -215,7 +227,7 @@ export function AppShell<Key extends string>({
 	navigation: ShellNavigationItem<Key>[];
 	error: string | null;
 	account: ReactNode;
-	/** 无客户项目时顶栏显示的标题与说明 */
+	/** 无三空间切换时顶栏显示的标题与说明 */
 	title?: string;
 	subtitle?: string;
 	/** 侧栏顶部切换/返回按钮文案；不传且无项目时不显示 */
@@ -232,10 +244,13 @@ export function AppShell<Key extends string>({
 	onSelectView(view: Key): void;
 	children: ReactNode;
 }) {
-	const narrow = useNarrow();
-	const [collapsed, setCollapsed] = useState(false);
+	const band = useViewportBand();
+	const narrow = band === "drawer";
+	const [manualCollapsed, setManualCollapsed] = useState<boolean | null>(null);
 	const [drawerOpen, setDrawerOpen] = useState(false);
+	const collapsed = manualCollapsed ?? band === "rail";
 	const compactSider = collapsed && !narrow;
+	const siderWidth = band === "compact" ? 204 : 220;
 	const menuItems = useMemo(() => buildMenuItems(navigation, compactSider), [navigation, compactSider]);
 	const menu = (
 		<ConfigProvider
@@ -250,8 +265,8 @@ export function AppShell<Key extends string>({
 						itemSelectedColor: "#1d4ed8",
 						groupTitleColor: "#98a2b3",
 						itemMarginInline: 0,
-						itemHeight: 36,
-						iconMarginInlineEnd: 10,
+						itemHeight: 34,
+						iconMarginInlineEnd: 9,
 					},
 				},
 			}}
@@ -260,7 +275,7 @@ export function AppShell<Key extends string>({
 				className="app-sider-menu"
 				theme="light"
 				mode="inline"
-				inlineIndent={12}
+				inlineIndent={10}
 				selectedKeys={[view]}
 				items={menuItems}
 				onClick={({ key }) => {
@@ -278,14 +293,14 @@ export function AppShell<Key extends string>({
 				{!compactSider && (
 					<div>
 						<strong>ZZ Geo</strong>
-						<small>GEO 与多 Agent 平台</small>
+						<small>GEO 与多 Agent</small>
 					</div>
 				)}
 			</div>
 			{showSwitch && onSwitchProject && (
 				<Tooltip title={compactSider ? (switchLabel ?? project?.name ?? "客户项目") : undefined} placement="right">
 					<button type="button" className="project-switch app-sider-switch" onClick={onSwitchProject}>
-						<IconArrowLeft size={16} />
+						<IconArrowLeft size={15} />
 						{!compactSider && <span>{switchLabel ?? project?.name ?? "返回客户列表"}</span>}
 					</button>
 				</Tooltip>
@@ -301,7 +316,7 @@ export function AppShell<Key extends string>({
 					placement="left"
 					open={drawerOpen}
 					onClose={() => setDrawerOpen(false)}
-					size={264}
+					size={240}
 					styles={{ body: { padding: 0, background: "#ffffff" }, header: { display: "none" } }}
 				>
 					{siderBody}
@@ -310,11 +325,11 @@ export function AppShell<Key extends string>({
 				<Layout.Sider
 					className="app-sider"
 					theme="light"
-					width={248}
-					collapsedWidth={64}
+					width={siderWidth}
+					collapsedWidth={60}
 					collapsible
 					collapsed={collapsed}
-					onCollapse={setCollapsed}
+					onCollapse={(next) => setManualCollapsed(next)}
 				>
 					{siderBody}
 				</Layout.Sider>
@@ -324,7 +339,7 @@ export function AppShell<Key extends string>({
 					<div className="topbar-left">
 						{narrow && (
 							<button type="button" className="topbar-menu" onClick={() => setDrawerOpen(true)} aria-label="打开菜单">
-								<IconMenu2 size={20} />
+								<IconMenu2 size={19} />
 							</button>
 						)}
 						{spaces && activeSpace && onSelectSpace && (
@@ -343,11 +358,12 @@ export function AppShell<Key extends string>({
 						/>
 					</div>
 					<div className="topbar-right">
-						<Tooltip title="打开操作手册与帮助中心">
+						<Tooltip title="操作手册与帮助">
 							<AntdButton
 								className="topbar-help"
 								type="text"
-								icon={<IconHelpCircle size={19} />}
+								size="small"
+								icon={<IconHelpCircle size={18} />}
 								href="/help/"
 								target="_blank"
 								aria-label="打开帮助中心"

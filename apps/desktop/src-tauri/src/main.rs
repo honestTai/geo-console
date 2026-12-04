@@ -494,8 +494,8 @@ fn main() {
                     }
                     NewWindowResponse::Deny
                 })
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(980.0, 680.0)
+                .inner_size(1240.0, 800.0)
+                .min_inner_size(840.0, 600.0)
                 .center()
                 .build()?;
             Ok(())

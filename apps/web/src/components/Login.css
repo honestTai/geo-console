@@ -1,4 +1,76 @@
-/* 登录表单切到 antd Form 后的间距微调 */
+/* 登录表单与紧凑账号下拉按钮 */
 .login-panel .ant-form-item {
 	margin-bottom: 0;
+}
+
+.account-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	height: 34px;
+	padding: 0 10px 0 6px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		border-color var(--ease),
+		background var(--ease);
+}
+
+.account-trigger:hover {
+	border-color: var(--line-strong);
+	background: var(--surface-2);
+}
+
+.account-trigger:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 2px;
+}
+
+.account-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background: var(--brand-soft);
+	color: var(--brand-strong);
+	font-size: 11.5px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.account-trigger-name {
+	max-width: 110px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.account-menu-header {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 2px 0;
+}
+
+.account-menu-header strong {
+	font-size: 13px;
+	color: var(--ink);
+}
+
+.account-menu-header span {
+	font-size: 11.5px;
+	color: var(--ink-3);
+}
+
+@media (max-width: 760px) {
+	.account-trigger-name {
+		display: none;
+	}
 }
