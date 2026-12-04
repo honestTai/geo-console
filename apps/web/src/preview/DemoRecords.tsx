@@ -32,19 +32,26 @@ export const definitions: Partial<Record<View, Definition>> = {
 			{ label: "查看审计报告", status: "模拟报告就绪" },
 		],
 	},
-	customers: {
-		title: "客户管理",
-		create: "新建客户",
+	approvals: {
+		title: "审批中心",
+		create: "模拟待审批项",
 		fields: [
-			{ key: "website", label: "官网" },
-			{ key: "region", label: "目标地区" },
-			{ key: "notes", label: "客户资料", multiline: true },
+			{ key: "category", label: "门禁类别" },
+			{ key: "summary", label: "审批摘要", multiline: true },
 		],
 		actions: [
-			{ label: "确认建档", status: "已建档" },
-			{ label: "封档", status: "已封档" },
-			{ label: "恢复", status: "已建档" },
+			{ label: "批准放行", status: "已批准" },
+			{ label: "驳回", status: "已驳回" },
 		],
+	},
+	mcp: {
+		title: "MCP 接入中心",
+		create: "添加模拟 MCP 客户端",
+		fields: [
+			{ key: "client", label: "客户端（Claude Code / Cursor / Antigravity）" },
+			{ key: "endpoint", label: "本地 API 地址" },
+		],
+		actions: [{ label: "连通自检", status: "已连接（39 工具就绪）" }],
 	},
 	monitor: {
 		title: "五平台联网监测",
@@ -148,21 +155,8 @@ export const definitions: Partial<Record<View, Definition>> = {
 			{ label: "确认导入", status: "已记录" },
 		],
 	},
-	knowledge: {
-		title: "问题知识库",
-		create: "新建问题",
-		fields: [
-			{ key: "industry", label: "行业" },
-			{ key: "topic", label: "主题" },
-			{ key: "question", label: "问题内容", multiline: true },
-		],
-		actions: [
-			{ label: "加入监测范围", status: "已加入范围" },
-			{ label: "归档", status: "已归档" },
-		],
-	},
 	settings: {
-		title: "模型与联网平台",
+		title: "密钥与模型",
 		create: "添加平台配置",
 		fields: [
 			{ key: "platform", label: "供应商" },
@@ -174,20 +168,6 @@ export const definitions: Partial<Record<View, Definition>> = {
 			{ label: "测试联网", status: "模拟测试完成" },
 			{ label: "启用", status: "已启用" },
 			{ label: "停用", status: "已停用" },
-		],
-	},
-	members: {
-		title: "机构成员",
-		create: "添加成员",
-		fields: [
-			{ key: "email", label: "邮箱" },
-			{ key: "role", label: "角色" },
-			{ key: "scope", label: "客户范围" },
-		],
-		actions: [
-			{ label: "启用", status: "已启用" },
-			{ label: "停用", status: "已停用" },
-			{ label: "重置密码", status: "模拟重置完成" },
 		],
 	},
 	auditLogs: {
@@ -213,18 +193,15 @@ export const definitions: Partial<Record<View, Definition>> = {
 			{ label: "标记解决", status: "已解决" },
 		],
 	},
-	rbac: {
-		title: "角色与授权",
-		create: "新建角色",
+	logs: {
+		title: "运行与审计日志",
+		create: "添加排障记录",
 		fields: [
-			{ key: "pages", label: "可访问页面" },
-			{ key: "actions", label: "操作权限" },
-			{ key: "scope", label: "客户范围" },
+			{ key: "service", label: "服务" },
+			{ key: "level", label: "日志级别" },
+			{ key: "detail", label: "日志内容", multiline: true },
 		],
-		actions: [
-			{ label: "保存授权", status: "已授权" },
-			{ label: "撤销授权", status: "已撤销" },
-		],
+		actions: [{ label: "标记已查看", status: "已查看" }],
 	},
 };
 export function exportRecords(name: string, rows: DemoRecord[]) {

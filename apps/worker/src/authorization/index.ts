@@ -38,20 +38,12 @@ export function assertDecision(decision: Decision): void {
 }
 
 export async function evaluateRequest(database: Database, principal: Principal, method: string, path: string) {
-	const systemBoundary =
-		path.startsWith("/api/rbac/configuration") ||
-		path === "/api/rbac/catalog" ||
-		(path.startsWith("/api/rbac/roles") && method !== "GET") ||
-		/^\/api\/users\/[^/]+\/access$/.test(path);
 	const match = await findHttpPolicy(database, method, path);
 	const policy = match?.policy ?? null;
 	const resource = policy?.resourceParam
 		? await resolveResource(database, policy.resourceType, match!.params[policy.resourceParam] ?? "")
 		: { organizationId: principal.organizationId };
-	const decision: Decision =
-		systemBoundary && !principal.systemAdmin
-			? { allowed: false, reason: "system_only", policyId: policy?.id ?? null, revision: principal.revision }
-			: decide(principal, policy, resource ?? {});
+	const decision: Decision = decide(principal, policy, resource ?? {});
 	return { decision, policy, resource };
 }
 export async function authorizeRequest(

@@ -1,5 +1,9 @@
 # 运行与故障处理
 
+## 单管理员鉴权、本地 MCP 与只读 Dashboard（迁移 `0038`）
+
+迁移 `0038_single_admin_dashboard_mcp.sql` 移除全部 `/api/rbac/*` 与 `/api/users*` 路由策略，并停用历史非管理员账号；所有业务读写均以单工作区管理员（本机开发零配置免登、远端单口令登录或 `GEO_API_TOKEN` Bearer 令牌）按客户 `project_id` 隔离执行。排查本地 MCP（`apps/mcp-server`）调用失败时：先确认 `curl -fsS http://127.0.0.1:3010/api/health` 正常、远端环境已正确设置 `GEO_API_TOKEN`（≥16 位）或管理员凭据；若遇到 409 检查客户是否已封档（只读）或草稿/回执是否尚未在 Dashboard「审批中心」人工批准。
+
 ## 多 Agent 平台队列、知识库 Vault、浏览器采样与评论/复测闭环（P1–P6）
 
 `0032-0037` 引入多 Agent 任务队列（`agent_tasks/agent_task_runs`）、总控规划（`missions/mission_versions`）、业务门禁（`agent_gates/decision_records`）、结构化知识库 Vault（`kb_notes/kb_note_revisions/kb_note_reviews/kb_links/kb_schema_versions`）、独立口径浏览器采样（`browser_capture_profiles/browser_captures`）、读者评论闭环（`comment_sources/comment_threads/comment_messages/reply_drafts/reply_receipts`）、发布后自动复测验证（`verification_policies/publication_verifications`）、本地 Runner（`@geo/runner`）以及单工作区开源客户隔离清理（`0037_single_workspace_no_multitenant.sql`，移除 `/api/organizations*` 多租户路由与机构授权上限，仅保留客户项目隔离）。新增 Agent 须人工批准；Mission 计划须人工确认；Vault 高风险对外修订与评论对外回复草稿（`external_publish`）须由人工裁决放行。Vault 原始层 `raw`、`browser_captures`、`comment_messages` 与 `reply_receipts` 均由触发器保护只追加不可改删；笔记发生更新/撤回/过期时，引用旧修订的草稿或 `article_quality` 立即失效，评论草稿登记发送回执时也会复核引用未失效（否则报 409 需重拟）。P4 浏览器采样仅允许 `127.0.0.1/localhost` 回环 CDP、严禁上传 Cookie/密码、遇验证码必须如实报 `captcha_required` 停机，达到平台日上限返回 429 且绝不写入 `query_captures`。P6 自动复测仅接受人工已复核（`verified`）且实际 URL 匹配客户官网域名的发布回执（第三方链接报 409），严格逐字段复用原基线 `config` 创建 `retest`，共同有效问题不足时如实标为 `limited` 并始终附带非因果声明。工具网关按 `(run_id, tool_call_id)` 幂等并执行预算熔断；掉线租约由清扫收敛，未结束客户 `agent_tasks` 阻止客户封档/删除（409）。全部 `0032–0037` 新表与变更纳入数据库备份，新增业务权限在角色配置中按需分配。

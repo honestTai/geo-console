@@ -38,7 +38,7 @@ vi.mock("../hooks/usePagination", () => ({
 			["/api/agent-platform/decisions", mockState.decisions],
 			["/api/agent-platform/missions", mockState.missions],
 			["/api/agent-platform/vault/notes", mockState.vaultNotes],
-			["/api/agent-platform/browser/captures", mockState.browserCaptures],
+			["/api/agent-platform/browser-captures", mockState.browserCaptures],
 			["/api/agent-platform/comments/threads", mockState.commentThreads],
 		];
 		const matched = mockState.error ? undefined : routes.find(([key]) => src.includes(key));
@@ -108,9 +108,9 @@ beforeEach(() => {
 });
 
 describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
-	it("注册为机构管理页面，空状态如实展示且不包含任何示例数据或写操作按钮", () => {
+	it("注册为系统与接入审批视图，空状态如实展示且不包含任何示例数据或写操作按钮", () => {
 		expect(managementViews).toContain("agentPlatform");
-		expect(views.find((view) => view.id === "agentPlatform")?.label).toBe("Agent 总控台");
+		expect(views.find((view) => view.id === "agentPlatform")?.label).toBe("审批中心");
 
 		const html = renderConsole(["page.agent_platform"]);
 		expect(html).toContain("Agent 总控台");
@@ -415,16 +415,14 @@ describe("Agent 总控台界面 (P1d, P2d & P3d)", () => {
 		expect(verifyAdminHtml).toContain("立即发起同配置复测");
 	});
 
-	it("方案 B 三空间与单工作区模式：移除多租户导航，Agent 协作空间由左侧 3 组 9 项子导航驱动并展示 Runner 启动命令", () => {
-		expect(views.some((item) => (item.id as string) === "organizations")).toBe(false);
-		expect(managementViews.includes("organizations" as never)).toBe(false);
-		expect(systemManagementViews.includes("organizations" as never)).toBe(false);
+	it("精简 Dashboard 架构：移除多租户、RBAC 与成员视图，仅保留客户看板与系统接入双空间", () => {
+		for (const removed of ["organizations", "rbac", "members", "workbench", "customers", "knowledge"]) {
+			expect(views.some((item) => (item.id as string) === removed)).toBe(false);
+			expect(managementViews.includes(removed as never)).toBe(false);
+			expect(systemManagementViews.includes(removed as never)).toBe(false);
+		}
 		expect(agentSectionItems).toHaveLength(9);
-		expect([...new Set(agentSectionItems.map((item) => item.group))]).toEqual([
-			"审批与总控",
-			"知识与业务闭环",
-			"执行与运维",
-		]);
+		expect([...new Set(agentSectionItems.map((item) => item.group))]).toEqual(["人工审批", "知识与观测", "运行观测"]);
 
 		const agentsHtml = renderToStaticMarkup(
 			<AccessContext.Provider value={{ permissions: ["page.agent_platform"], isSuperAdmin: false } as UserIdentity}>

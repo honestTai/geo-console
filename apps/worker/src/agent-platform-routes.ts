@@ -3,15 +3,19 @@ import type { Database } from "@geo/core";
 import {
 	approvePlatformReplyDraft,
 	getPlatformCommentThread,
+	ingestPlatformCommentMessage,
 	listPlatformBrowserCaptures,
 	listPlatformBrowserProfiles,
 	listPlatformCommentSources,
 	listPlatformCommentThreads,
 	listPlatformVerifications,
 	recordPlatformReplyReceipt,
+	refreshPlatformBrowserRuntime,
 	savePlatformBrowserProfile,
 	savePlatformCommentSource,
 	savePlatformVerificationPolicy,
+	submitPlatformBrowserCapture,
+	submitPlatformCommentReplyDraft,
 	triggerPlatformVerification,
 } from "./agent-platform-extensions";
 import {
@@ -453,17 +457,48 @@ export async function handleAgentPlatformRoutes(
 		}
 	}
 
-	if (path === "/api/agent-platform/browser-captures" && method === "GET") {
+	const browserRuntimeRoute = routeMatch(path, /^\/api\/agent-platform\/browser-captures\/profiles\/([^/]+)\/runtime$/);
+	if (browserRuntimeRoute && method === "POST") {
 		json(
 			response,
 			200,
-			await listPlatformBrowserCaptures(database, identity, parsePagination(url), {
-				projectId: url.searchParams.get("projectId"),
-				status: url.searchParams.get("status"),
-				platform: url.searchParams.get("platform"),
-			}),
+			await refreshPlatformBrowserRuntime(
+				database,
+				identity.organizationId,
+				browserRuntimeRoute[0],
+				await readJson(request),
+				actor,
+			),
 		);
 		return true;
+	}
+
+	if (path === "/api/agent-platform/browser-captures") {
+		if (method === "GET") {
+			json(
+				response,
+				200,
+				await listPlatformBrowserCaptures(database, identity, parsePagination(url), {
+					projectId: url.searchParams.get("projectId"),
+					status: url.searchParams.get("status"),
+					platform: url.searchParams.get("platform"),
+				}),
+			);
+			return true;
+		}
+		if (method === "POST") {
+			json(
+				response,
+				201,
+				await submitPlatformBrowserCapture(
+					database,
+					identity.organizationId,
+					await readJson(request, 256 * 1024),
+					actor,
+				),
+			);
+			return true;
+		}
 	}
 
 	if (path === "/api/agent-platform/comments/sources") {
@@ -481,6 +516,17 @@ export async function handleAgentPlatformRoutes(
 		}
 	}
 
+	if (path === "/api/agent-platform/comments/ingest" && method === "POST") {
+		const result = await ingestPlatformCommentMessage(
+			database,
+			identity.organizationId,
+			await readJson(request),
+			actor,
+		);
+		json(response, result.duplicate ? 200 : 201, result);
+		return true;
+	}
+
 	if (path === "/api/agent-platform/comments/threads" && method === "GET") {
 		json(
 			response,
@@ -493,10 +539,27 @@ export async function handleAgentPlatformRoutes(
 		return true;
 	}
 
-	const threadRoute = routeMatch(path, /^\/api\/agent-platform\/comments\/threads\/([^/]+)$/);
-	if (threadRoute && method === "GET") {
-		json(response, 200, await getPlatformCommentThread(database, identity, threadRoute[0]));
-		return true;
+	const threadRoute = routeMatch(path, /^\/api\/agent-platform\/comments\/threads\/([^/]+)(?:\/(drafts))?$/);
+	if (threadRoute) {
+		const [threadId, action] = threadRoute;
+		if (method === "GET" && !action) {
+			json(response, 200, await getPlatformCommentThread(database, identity, threadId));
+			return true;
+		}
+		if (method === "POST" && action === "drafts") {
+			json(
+				response,
+				201,
+				await submitPlatformCommentReplyDraft(
+					database,
+					identity.organizationId,
+					threadId,
+					await readJson(request),
+					actor,
+				),
+			);
+			return true;
+		}
 	}
 
 	const draftRoute = routeMatch(path, /^\/api\/agent-platform\/comments\/drafts\/([^/]+)\/(approve|receipt)$/);

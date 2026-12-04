@@ -44,12 +44,12 @@ export function Login({ error, onLogin }: { error: string | null; onLogin(user: 
 					<span className="brand-mark">Z</span>
 					<div>
 						<strong>ZZ Geo</strong>
-						<small>GEO 监测与多 Agent 工作台</small>
+						<small>GEO 看板 · 本地 MCP</small>
 					</div>
 				</div>
 				<div>
-					<h1>登录工作台</h1>
-					<p>模型密钥、客户证据与交付报告按角色及客户访问范围隔离保护。</p>
+					<h1>管理员登录</h1>
+					<p>单管理员工作区：模型密钥、客户数据与复测报告按客户项目严格隔离保护。</p>
 				</div>
 				<Form.Item
 					name="email"
@@ -92,7 +92,7 @@ export function AccountControl({ user, onLogout }: { user: UserIdentity; onLogou
 	const [updating, setUpdating] = useState(false);
 	const [updateLabel, setUpdateLabel] = useState("检查桌面端更新");
 	const isDesktop = typeof navigator !== "undefined" && navigator.userAgent.includes("ZZGeoDesktop/");
-	const roleText = user.isSuperAdmin ? "系统超管" : user.roles.map((role) => role.name).join("、") || "未分配角色";
+	const roleText = user.localBypass ? "本机单管理员免登" : "工作区管理员";
 	const avatarLetter = (user.displayName.trim()[0] ?? "Z").toUpperCase();
 
 	async function checkDesktopUpdate() {

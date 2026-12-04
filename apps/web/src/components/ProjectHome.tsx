@@ -1,10 +1,16 @@
-import { IconArrowRight, IconChevronRight, IconCpu, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import {
+	IconArrowRight,
+	IconChevronRight,
+	IconPlugConnected,
+	IconSearch,
+	IconSettings,
+	IconShieldCheck,
+} from "@tabler/icons-react";
 import { Card, Input, Tag, Typography } from "antd";
 import type { ReactNode } from "react";
-import { Button, usePermission } from "../access";
-import type { Paginated, ProjectSummary, View, WorkspaceSpace } from "../types";
+import { Button } from "../access";
+import type { Paginated, ProjectSummary, WorkspaceSpace } from "../types";
 import { Empty, Notice, Pagination, shortDate } from "../ui/primitives";
-import { CreateProject } from "./CreateProject";
 import { SpaceSwitcher, type SpaceSwitcherItem } from "./Shell";
 import "./ProjectHome.css";
 
@@ -15,17 +21,15 @@ export function ProjectHome({
 	activeSpace,
 	onSelectSpace,
 	onOpenSettings,
-	onOpenAgentSpace,
+	onOpenMcp,
+	onOpenApprovals,
+	pendingApprovalCount = 0,
 	pagination,
 	search,
 	onSearch,
 	onPage,
 	onPageSize,
 	onOpen,
-	onCreate,
-	creating,
-	onClose,
-	onCreated,
 	error,
 }: {
 	account: ReactNode;
@@ -34,20 +38,17 @@ export function ProjectHome({
 	activeSpace: WorkspaceSpace;
 	onSelectSpace(space: WorkspaceSpace): void;
 	onOpenSettings?: () => void;
-	onOpenAgentSpace?: () => void;
+	onOpenMcp?: () => void;
+	onOpenApprovals?: () => void;
+	pendingApprovalCount?: number;
 	pagination: Paginated<ProjectSummary>;
 	search: string;
 	onSearch(value: string): void;
 	onPage(page: number): void;
 	onPageSize(pageSize: number): void;
 	onOpen(id: string): void;
-	onCreate(): void;
-	creating: boolean;
-	onClose(): void;
-	onCreated(id: string): void;
 	error: string | null;
 }) {
-	const canCreate = usePermission("project.create");
 	const showOnboarding = !search && projects.length === 0;
 	return (
 		<div className="project-home-shell">
@@ -57,23 +58,32 @@ export function ProjectHome({
 						<span className="brand-mark">Z</span>
 						<div>
 							<strong>ZZ Geo</strong>
-							<small>GEO 与多 Agent</small>
+							<small>GEO 看板 · MCP</small>
 						</div>
 					</div>
 					<SpaceSwitcher spaces={spaces} activeSpace={activeSpace} onSelectSpace={onSelectSpace} />
 				</div>
 				<div className="home-actions">
-					<Button permission="project.create" size="small" icon={<IconPlus size={15} />} onClick={onCreate}>
-						新建客户
-					</Button>
+					{onOpenApprovals && pendingApprovalCount > 0 && (
+						<Button size="small" icon={<IconShieldCheck size={15} />} onClick={onOpenApprovals}>
+							待审批 ({pendingApprovalCount})
+						</Button>
+					)}
+					{onOpenMcp && (
+						<Button variant="secondary" size="small" icon={<IconPlugConnected size={15} />} onClick={onOpenMcp}>
+							MCP 接入
+						</Button>
+					)}
 					{account}
 				</div>
 			</header>
 			<main className="project-home-body">
 				<section className="home-title-row">
 					<div>
-						<h1>客户工作台</h1>
-						<p className="muted">选择客户进入独立的 GEO 监测、诊断、内容与复测空间；客户之间按访问范围隔离。</p>
+						<h1>客户看板</h1>
+						<p className="muted">
+							点击客户查看可见度趋势、引用证据与复测报告；客户建档、监测配置与任务执行均由本地 Agent 通过 MCP 完成。
+						</p>
 					</div>
 					<Input
 						className="project-home-search"
@@ -89,36 +99,36 @@ export function ProjectHome({
 						<div className="onboarding-step">
 							<div className="onboarding-step-head">
 								<span className="onboarding-step-index">1</span>
-								<strong>配置平台 API 与模型</strong>
+								<strong>配置平台密钥</strong>
 							</div>
-							<p>填写 HRouter 及五大国产 AI 平台密钥并测试连通性。</p>
+							<p>在「密钥与模型」填写五大 AI 平台与 HRouter 密钥并测试连通性。</p>
 							{onOpenSettings && (
 								<Button variant="secondary" size="small" icon={<IconSettings size={14} />} onClick={onOpenSettings}>
-									前往平台设置
+									密钥与模型
 								</Button>
 							)}
 						</div>
 						<div className="onboarding-step">
 							<div className="onboarding-step-head">
 								<span className="onboarding-step-index">2</span>
-								<strong>新建首个客户并建档</strong>
+								<strong>挂载本地 Agent MCP</strong>
 							</div>
-							<p>录入客户名称、行业与官网，确认竞品与问题即可跑基线。</p>
-							{canCreate && (
-								<Button size="small" icon={<IconPlus size={14} />} onClick={onCreate}>
-									新建客户
+							<p>复制 MCP JSON 到 Claude Code / Cursor / Antigravity，让 Agent 创建客户并跑基线。</p>
+							{onOpenMcp && (
+								<Button size="small" icon={<IconPlugConnected size={14} />} onClick={onOpenMcp}>
+									获取 MCP 配置
 								</Button>
 							)}
 						</div>
 						<div className="onboarding-step">
 							<div className="onboarding-step-head">
 								<span className="onboarding-step-index">3</span>
-								<strong>接入多 Agent 与 Runner</strong>
+								<strong>在此看数与审批</strong>
 							</div>
-							<p>可选：在 Agent 协作空间管理外部 CLI Agent、Vault 与自动闭环。</p>
-							{onOpenAgentSpace && (
-								<Button variant="secondary" size="small" icon={<IconCpu size={14} />} onClick={onOpenAgentSpace}>
-									Agent 协作
+							<p>在看板查看指标、证据与 PDF 报告，在「审批中心」裁决高风险门禁与对外草稿。</p>
+							{onOpenApprovals && (
+								<Button variant="secondary" size="small" icon={<IconShieldCheck size={14} />} onClick={onOpenApprovals}>
+									审批中心
 									<IconArrowRight size={13} />
 								</Button>
 							)}
@@ -131,11 +141,17 @@ export function ProjectHome({
 					<Empty
 						compact
 						title={search ? "没有找到匹配的客户" : "还没有客户项目"}
-						detail={search ? "请换个名称或域名搜索。" : "新建客户后即可设置监测问题，官网可稍后补充。"}
+						detail={
+							search
+								? "请换个名称或域名搜索。"
+								: "挂载本地 zz-geo-mcp 后，直接让你的本地 Agent 调用 geo_create_project 创建客户，客户卡片会自动出现在这里。"
+						}
 						action={
-							<Button permission="project.create" icon={<IconPlus size={16} />} onClick={onCreate}>
-								新建第一个客户
-							</Button>
+							onOpenMcp ? (
+								<Button icon={<IconPlugConnected size={16} />} onClick={onOpenMcp}>
+									查看 MCP 接入配置
+								</Button>
+							) : undefined
 						}
 					/>
 				) : (
@@ -158,7 +174,7 @@ export function ProjectHome({
 							>
 								<div className="project-home-card-head">
 									<Tag>
-										{project.status === "archived" ? "已封档" : project.status === "active" ? "已建档" : "待建档"}
+										{project.status === "archived" ? "已封档" : project.status === "active" ? "活跃监测" : "待激活"}
 									</Tag>
 									<IconChevronRight className="card-arrow" size={18} />
 								</div>
@@ -182,31 +198,10 @@ export function ProjectHome({
 								</div>
 							</Card>
 						))}
-						{canCreate && (
-							<Card
-								className="project-home-card project-home-card-new"
-								role="button"
-								tabIndex={0}
-								aria-label="新建客户"
-								onClick={onCreate}
-								onKeyDown={(event) => {
-									if (event.key === "Enter" || event.key === " ") {
-										event.preventDefault();
-										onCreate();
-									}
-								}}
-							>
-								<IconPlus size={26} strokeWidth={1.6} />
-								<Typography.Text strong>新建客户</Typography.Text>
-								<Typography.Text type="secondary">添加客户资料</Typography.Text>
-							</Card>
-						)}
 					</div>
 				)}
 				<Pagination {...pagination} onPage={onPage} onPageSize={onPageSize} />
-				<CreateProject open={creating} onClose={onClose} onCreated={onCreated} />
 			</main>
 		</div>
 	);
 }
-export type ProjectHomeLegacyProps = { onManage?(view: View): void };

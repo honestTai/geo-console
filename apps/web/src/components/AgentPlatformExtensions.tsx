@@ -326,7 +326,7 @@ export function BrowserCaptureTab({
 	const loadProfiles = useCallback(async () => {
 		try {
 			const qs = project?.id ? `?projectId=${encodeURIComponent(project.id)}` : "";
-			const data = await api<BrowserCaptureStatusView>(`/api/agent-platform/browser/profiles${qs}`);
+			const data = await api<BrowserCaptureStatusView>(`/api/agent-platform/browser-captures/profiles${qs}`);
 			setStatusView(data);
 		} catch {
 			// Keep existing view if offline/initial render
@@ -342,7 +342,7 @@ export function BrowserCaptureTab({
 			const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
 			if (project?.id) params.set("projectId", project.id);
 			if (statusFilter) params.set("status", statusFilter);
-			return api<Paginated<PlatformBrowserCaptureRow>>(`/api/agent-platform/browser/captures?${params}`);
+			return api<Paginated<PlatformBrowserCaptureRow>>(`/api/agent-platform/browser-captures?${params}`);
 		},
 		[project?.id, statusFilter],
 	);

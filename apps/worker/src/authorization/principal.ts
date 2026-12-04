@@ -8,6 +8,7 @@ export type PrincipalRecord = Principal & {
 	organizationName: string;
 	homeOrganizationName: string;
 };
+
 type SnapshotRow = {
 	id: string;
 	email: string;
@@ -20,41 +21,39 @@ type SnapshotRow = {
 	disabled_at: string | null;
 	suspended_at: string | null;
 	is_super_admin: boolean;
-	all_projects: boolean;
 	authz_version: number;
 	organization_version: number;
 	credential_version: number;
-	roles: Array<{ id: string; name: string }>;
 	permissions: string[];
-	configured_permissions: string[];
-	project_ids: string[];
 };
 
+/**
+ * 单管理员模式快照查询：去除多角色 / role_permissions / user_roles 连接。
+ * 仅允许活跃的单工作区管理员（is_super_admin=true 或 role='admin'）获得有效主体；
+ * 业务数据的客户级隔离继续由资源解析器与项目生命周期锁按 project_id 严格执行。
+ */
 const principalSnapshotSql = `SELECT u.id,u.email,u.display_name,u.role,u.organization_id,h.name AS home_name,
-	 h.id AS active_id,h.name AS active_name,u.disabled_at,NULL::timestamptz AS suspended_at,u.is_super_admin,u.all_projects,u.authz_version,h.authz_version AS organization_version,u.credential_version,
-	 COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name) ORDER BY r.name,r.id) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.organization_id=h.id),'[]') AS roles,
-	 COALESCE((SELECT jsonb_agg(key ORDER BY key) FROM (SELECT DISTINCT p.key FROM permissions p WHERE p.enabled=true AND
-	  (u.is_super_admin OR (p.system_only=false AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id JOIN role_permissions rp ON rp.role_id=r.id
-	    WHERE ur.user_id=u.id AND r.organization_id=h.id AND rp.permission_key=p.key)))) eligible),'[]') AS permissions,
-	 COALESCE((SELECT jsonb_agg(permission_key ORDER BY permission_key) FROM (SELECT DISTINCT rp.permission_key FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-	  JOIN role_permissions rp ON rp.role_id=r.id WHERE ur.user_id=u.id AND r.organization_id=h.id) configured),'[]') AS configured_permissions,
-	 COALESCE((SELECT jsonb_agg(p.id ORDER BY p.id) FROM user_project_access up JOIN projects p ON p.id=up.project_id WHERE up.user_id=u.id AND p.organization_id=h.id AND p.deleted_at IS NULL),'[]') AS project_ids
+	 h.id AS active_id,h.name AS active_name,u.disabled_at,NULL::timestamptz AS suspended_at,u.is_super_admin,u.authz_version,h.authz_version AS organization_version,u.credential_version,
+	 COALESCE((SELECT jsonb_agg(p.key ORDER BY p.key) FROM permissions p WHERE p.enabled=true AND (u.is_super_admin OR u.role='admin')),'[]') AS permissions
 	 FROM users u JOIN organizations h ON h.id=u.organization_id
 	 WHERE ($1::text[] IS NULL OR u.id=ANY($1::text[])) AND ($2::text IS NULL OR EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id
 	  AND s.token_hash=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.credential_version=u.credential_version))`;
+
 function principalFromRow(row: SnapshotRow): PrincipalRecord {
+	const isAdmin = row.is_super_admin || row.role === "admin";
+	const active = row.disabled_at === null && isAdmin;
 	return {
 		actor: { kind: "user", userId: row.id },
 		userId: row.id,
 		organizationId: row.active_id,
 		homeOrganizationId: row.organization_id,
-		active: row.disabled_at === null,
+		active,
 		organizationSuspended: row.suspended_at !== null,
-		systemAdmin: row.is_super_admin,
-		permissions: row.permissions,
-		configuredPermissions: row.configured_permissions,
-		roles: row.is_super_admin ? [{ id: "system-admin", name: "系统超管" }] : row.roles,
-		projects: { all: row.is_super_admin || row.all_projects, ids: row.project_ids },
+		systemAdmin: active,
+		permissions: active ? row.permissions : [],
+		configuredPermissions: active ? row.permissions : [],
+		roles: active ? [{ id: "workspace-admin", name: "工作区管理员" }] : [],
+		projects: { all: active, ids: [] },
 		revision: `${row.authz_version}:${row.organization_version}`,
 		credentialVersion: row.credential_version,
 		email: row.email,
@@ -64,7 +63,8 @@ function principalFromRow(row: SnapshotRow): PrincipalRecord {
 		homeOrganizationName: row.home_name,
 	};
 }
-/** One SQL statement = one MVCC snapshot. Never independently read permissions and project scopes. */
+
+/** One SQL statement = one MVCC snapshot. */
 export async function loadPrincipal(
 	database: Database,
 	input: { userId?: string; tokenHash?: string; organizationId?: string },
@@ -78,27 +78,11 @@ export async function loadPrincipal(
 	).rows[0];
 	return row ? principalFromRow(row) : null;
 }
-/** Bounded member-page batch: one consistent snapshot instead of one authorization query per listed user. */
-export async function loadPrincipals(
-	database: Database,
-	userIds: string[],
-	organizationId: string,
-): Promise<PrincipalRecord[]> {
-	if (!userIds.length) return [];
-	if (userIds.length > 1000) throw new Error("Principal batch is limited to 1000 users");
-	const rows = (
-		await database.query<SnapshotRow>(principalSnapshotSql + " AND u.organization_id=$3", [
-			userIds,
-			null,
-			organizationId,
-		])
-	).rows;
-	return rows.map(principalFromRow);
-}
 
 const servicePermissions: Record<"report-scheduler", string[]> = {
 	"report-scheduler": ["page.report", "page.evidence", "report.generate"],
 };
+
 export async function loadActorPrincipal(
 	database: Database,
 	actor: ExecutionActor,
@@ -129,7 +113,7 @@ export async function loadActorPrincipal(
 			systemAdmin: true,
 			permissions: keys,
 			configuredPermissions: keys,
-			roles: [{ id: "local-development", name: "本机开发" }],
+			roles: [{ id: "local-admin", name: "本机管理员" }],
 			projects: { all: true, ids: [] },
 			revision: `local:${org.authz_version}`,
 			credentialVersion: 0,
@@ -161,9 +145,7 @@ export async function loadActorPrincipal(
 }
 
 export function actorFromIdentity(identity: { id: string | null; localBypass?: boolean }): ExecutionActor {
-	return identity.id
-		? { kind: "user", userId: identity.id }
-		: identity.localBypass
-			? { kind: "local" }
-			: { kind: "unassigned" };
+	if (identity.id) return { kind: "user", userId: identity.id };
+	if (identity.localBypass) return { kind: "local" };
+	return { kind: "unassigned" };
 }

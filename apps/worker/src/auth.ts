@@ -1,13 +1,11 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { promisify } from "node:util";
-import { decideDelegation, type Principal } from "@geo/authorization";
+import type { Principal } from "@geo/authorization";
 import { type Database, type OrganizationRole, readSecret } from "@geo/core";
 import { z } from "zod";
-import { AccessDeniedError } from "./authorization";
-import { loadActorPrincipal, loadPrincipal, loadPrincipals, type PrincipalRecord } from "./authorization/principal";
+import { loadActorPrincipal, loadPrincipal, type PrincipalRecord } from "./authorization/principal";
 import { loginLimiter } from "./login-limiter";
-import { assertAssignableMember, assertManageableMember, type MemberActor, memberAuthority } from "./member-access";
 import { type Paginated, type PaginationInput, paginated } from "./pagination";
 import { HttpInputError } from "./utils";
 
@@ -49,6 +47,12 @@ async function verifyPassword(password: string, encoded: string): Promise<boolea
 	return timingSafeEqual(actual, expected);
 }
 
+function safeTokenMatch(candidate: string, expected: string): boolean {
+	const a = createHash("sha256").update(candidate).digest();
+	const b = createHash("sha256").update(expected).digest();
+	return timingSafeEqual(a, b);
+}
+
 function cookieValue(request: IncomingMessage, name: string): string | null {
 	const cookies = request.headers.cookie?.split(";") ?? [];
 	for (const cookie of cookies) {
@@ -72,7 +76,7 @@ export async function ensureBootstrapAdmin(database: Database): Promise<void> {
 	const password = await readSecret("admin_password");
 	if (!password) {
 		if (process.env.NODE_ENV === "production" && count === 0)
-			throw new Error("生产环境必须通过 GEO_ADMIN_PASSWORD 或 GEO_ADMIN_PASSWORD_FILE 初始化超管");
+			throw new Error("生产环境必须通过 GEO_ADMIN_PASSWORD 或 GEO_ADMIN_PASSWORD_FILE 初始化管理员");
 		return;
 	}
 	if (password.length < 12) throw new Error("GEO_ADMIN_PASSWORD 至少需要 12 位");
@@ -91,7 +95,7 @@ export async function ensureBootstrapAdmin(database: Database): Promise<void> {
 	else
 		await database.query(
 			`INSERT INTO users (id,organization_id,email,display_name,role,is_super_admin,password_hash)
-			 VALUES ($1,'default',$2,'系统超管','admin',true,$3)`,
+			 VALUES ($1,'default',$2,'工作区管理员','admin',true,$3)`,
 			[randomUUID(), email, await passwordHash(password)],
 		);
 }
@@ -116,11 +120,71 @@ function identityFromPrincipal(p: PrincipalRecord): Identity {
 		authorizationRevision: p.revision,
 	};
 }
+
+async function authenticateConfiguredApiToken(database: Database, token: string): Promise<Identity | null> {
+	const configuredToken = process.env.GEO_API_TOKEN?.trim() ?? "";
+	if (configuredToken.length < 16 || !safeTokenMatch(token, configuredToken)) return null;
+	const adminRow = (
+		await database.query<{ id: string }>(
+			`SELECT id FROM users WHERE organization_id='default' AND disabled_at IS NULL AND (is_super_admin=true OR role='admin')
+			 ORDER BY is_super_admin DESC, created_at ASC LIMIT 1`,
+		)
+	).rows[0];
+	if (adminRow) {
+		const principal = await loadPrincipal(database, { userId: adminRow.id, organizationId: "default" });
+		if (principal?.active) return identityFromPrincipal(principal);
+		return null;
+	}
+	const org = (
+		await database.query<{ name: string; authz_version: number }>(
+			"SELECT name,authz_version FROM organizations WHERE id='default'",
+		)
+	).rows[0];
+	const keys = (
+		await database.query<{ key: string }>("SELECT key FROM permissions WHERE enabled=true ORDER BY key")
+	).rows.map((r) => r.key);
+	const principal: Principal = {
+		actor: { kind: "local" },
+		userId: null,
+		organizationId: "default",
+		homeOrganizationId: "default",
+		active: true,
+		organizationSuspended: false,
+		systemAdmin: true,
+		permissions: keys,
+		configuredPermissions: keys,
+		roles: [{ id: "workspace-admin", name: "MCP 令牌管理员" }],
+		projects: { all: true, ids: [] },
+		revision: `token:${org?.authz_version ?? 1}`,
+		credentialVersion: 0,
+	};
+	return {
+		id: null,
+		email: "mcp@geo.local",
+		displayName: "MCP 接入令牌",
+		role: "admin",
+		homeOrganizationId: "default",
+		organizationId: "default",
+		organizationName: org?.name ?? "默认工作区",
+		organizationSuspended: false,
+		isSuperAdmin: true,
+		localBypass: true,
+		roles: principal.roles,
+		permissions: principal.permissions,
+		allProjects: true,
+		projectIds: [],
+		principal,
+		authorizationRevision: principal.revision,
+	};
+}
+
 export async function authenticateRequest(database: Database, request: IncomingMessage): Promise<Identity | null> {
 	const token = sessionToken(request);
 	if (token) {
 		const principal = await loadPrincipal(database, { tokenHash: hashToken(token) });
 		if (principal?.active) return identityFromPrincipal(principal);
+		const apiTokenIdentity = await authenticateConfiguredApiToken(database, token);
+		if (apiTokenIdentity) return apiTokenIdentity;
 		return null;
 	}
 	if (process.env.NODE_ENV !== "production") {
@@ -132,7 +196,7 @@ export async function authenticateRequest(database: Database, request: IncomingM
 			return {
 				id: null,
 				email: "local@geo",
-				displayName: "本机开发",
+				displayName: "本机管理员",
 				role: "admin",
 				homeOrganizationId: orgId,
 				organizationId: orgId,
@@ -168,7 +232,8 @@ export async function login(
 	const candidate = (
 		await database.query<{ id: string; organization_id: string; password_hash: string; is_super_admin: boolean }>(
 			`SELECT id,organization_id,password_hash,is_super_admin FROM users
-  WHERE lower(email)=lower($1) AND disabled_at IS NULL ORDER BY is_super_admin DESC,created_at LIMIT 1`,
+  WHERE lower(email)=lower($1) AND disabled_at IS NULL AND (is_super_admin=true OR role='admin')
+  ORDER BY is_super_admin DESC,created_at LIMIT 1`,
 			[data.email],
 		)
 	).rows[0];
@@ -178,7 +243,7 @@ export async function login(
 	const user = await database.transaction(async (tx) => {
 		const current = (
 			await tx.query<{ id: string; password_hash: string; credential_version: number; is_super_admin: boolean }>(
-				"SELECT id,password_hash,credential_version,is_super_admin FROM users WHERE id=$1 AND disabled_at IS NULL FOR UPDATE",
+				"SELECT id,password_hash,credential_version,is_super_admin FROM users WHERE id=$1 AND disabled_at IS NULL AND (is_super_admin=true OR role='admin') FOR UPDATE",
 				[candidate.id],
 			)
 		).rows[0];
@@ -192,7 +257,7 @@ export async function login(
 			current.credential_version,
 		]);
 		const principal = await loadPrincipal(tx, { userId: current.id, tokenHash: hashToken(token) });
-		if (!principal) throw new AuthenticationError("会话创建失败");
+		if (!principal?.active) throw new AuthenticationError("会话创建失败");
 		return identityFromPrincipal(principal);
 	});
 	response.setHeader("set-cookie", [
@@ -212,58 +277,6 @@ export async function logout(database: Database, request: IncomingMessage, respo
 		`geo_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
 		`geo_organization=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
 	]);
-}
-
-export async function listUsers(
-	database: Database,
-	organizationId: string,
-	input: PaginationInput,
-	actor?: MemberActor,
-): Promise<Paginated<Record<string, unknown>>> {
-	let authority: Awaited<ReturnType<typeof memberAuthority>> | null = null;
-	if (actor)
-		try {
-			authority = await memberAuthority(database, organizationId, actor);
-		} catch (error) {
-			if (!(error instanceof AccessDeniedError)) throw error;
-		}
-	const search = input.search ? `%${input.search}%` : null;
-	const total = Number(
-		(
-			await database.query<{ count: number }>(
-				`SELECT count(*)::int AS count FROM users WHERE organization_id=$1
-				 AND ($2::text IS NULL OR email ILIKE $2 OR display_name ILIKE $2)`,
-				[organizationId, search],
-			)
-		).rows[0]?.count ?? 0,
-	);
-	const users = (
-		await database.query<Record<string, unknown>>(
-			`SELECT id,email,display_name,role,is_super_admin,all_projects,disabled_at,created_at,updated_at
-			 FROM users WHERE organization_id=$1 AND ($2::text IS NULL OR email ILIKE $2 OR display_name ILIKE $2)
-			 ORDER BY created_at LIMIT $3 OFFSET $4`,
-			[organizationId, search, input.pageSize, input.offset],
-		)
-	).rows;
-	const principals = new Map(
-		(
-			await loadPrincipals(
-				database,
-				users.map((user) => String(user.id)),
-				organizationId,
-			)
-		).map((principal) => [principal.userId, principal]),
-	);
-	for (const user of users) {
-		const target = principals.get(String(user.id));
-		user.roles = target?.roles ?? [];
-		user.permission_keys = target?.permissions ?? [];
-		user.project_ids = target?.projects.ids ?? [];
-		user.all_projects = target?.projects.all ?? false;
-		user.can_manage = Boolean(authority && target && decideDelegation(authority, target) === "allowed");
-	}
-
-	return paginated(users, total, input);
 }
 
 export async function listAuditLogs(
@@ -293,165 +306,13 @@ export async function listAuditLogs(
 	return paginated(rows, total, input);
 }
 
-const memberInputSchema = z.object({
-	email: z.string().trim().email(),
-	displayName: z.string().trim().min(1).max(160),
-	role: z.enum(["admin", "analyst", "viewer"]).default("viewer"),
-	roleIds: z.array(z.string().trim().min(1)).max(50).optional(),
-	allProjects: z.boolean().default(false),
-	projectIds: z.array(z.string().trim().min(1)).max(10_000).default([]),
-	password: z.string().min(12).max(1024),
-});
-
-async function memberAudit(
-	database: Database,
-	organizationId: string,
-	actorId: string | null,
-	action: string,
-	userId: string,
-	metadata: Record<string, unknown> = {},
-) {
-	await database.query(
-		`INSERT INTO audit_logs(id,organization_id,actor_user_id,action,target_type,target_id,metadata)
-  VALUES($1,$2,$3,$4,'user',$5,$6::jsonb)`,
-		[randomUUID(), organizationId, actorId, action, userId, JSON.stringify(metadata)],
-	);
-}
-
-async function requestedMemberRoles(
-	database: Database,
-	organizationId: string,
-	data: z.infer<typeof memberInputSchema>,
-): Promise<string[]> {
-	if (data.roleIds !== undefined) return [...new Set(data.roleIds)];
-	const rows = (
-		await database.query<{ id: string }>("SELECT id FROM roles WHERE organization_id=$1 AND system_key=$2", [
-			organizationId,
-			data.role,
-		])
-	).rows;
-	if (!rows.length) throw new HttpInputError("默认角色不存在，请明确选择一个机构角色", 409);
-	return rows.map((row) => row.id);
-}
-
-async function assertNewMemberEmail(database: Database, organizationId: string, email: string): Promise<void> {
-	const existing = (
-		await database.query<{ disabled_at: string | null }>(
-			"SELECT disabled_at FROM users WHERE organization_id=$1 AND lower(email)=lower($2)",
-			[organizationId, email],
-		)
-	).rows[0];
-	if (existing)
-		throw new HttpInputError(
-			existing.disabled_at
-				? "该邮箱已有停用账号，请在成员列表中恢复，不要重复创建"
-				: "该邮箱已是本机构成员，请使用其他邮箱或调整已有成员授权",
-			409,
-		);
-}
-
-export async function createUser(
-	database: Database,
-	input: unknown,
-	organizationId = "default",
-	actor?: MemberActor,
-): Promise<{ id: string }> {
-	const data = memberInputSchema.parse(input),
-		id = randomUUID();
-	const hash = await passwordHash(data.password);
-	await database.transaction(async (tx) => {
-		// Serialize case-insensitive checks without rewriting legacy emails or silently merging accounts.
-		const org = await tx.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [organizationId]);
-		if (!org.rows.length) throw new HttpInputError("机构不存在", 404);
-		if (!actor) throw new AccessDeniedError("创建成员必须明确提供已认证操作者");
-		const authority = await memberAuthority(tx, organizationId, actor);
-		await assertNewMemberEmail(tx, organizationId, data.email);
-		const roleIds = await requestedMemberRoles(tx, organizationId, data);
-		await assertAssignableMember(
-			tx,
-			organizationId,
-			{ roleIds, allProjects: data.allProjects, projectIds: data.projectIds },
-			authority,
-		);
-		await tx.query(
-			`INSERT INTO users(id,organization_id,email,display_name,role,password_hash,all_projects) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			[id, organizationId, data.email.toLowerCase(), data.displayName, data.role, hash, data.allProjects],
-		);
-		for (const roleId of roleIds) await tx.query("INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)", [id, roleId]);
-		if (!data.allProjects)
-			for (const projectId of [...new Set(data.projectIds)])
-				await tx.query("INSERT INTO user_project_access(user_id,project_id) VALUES($1,$2)", [id, projectId]);
-		if (actor)
-			await memberAudit(tx, organizationId, actor.id, "member.created", id, {
-				roleIds,
-				allProjects: data.allProjects,
-				projectIds: data.allProjects ? [] : data.projectIds,
-			});
-	});
-	return { id };
-}
-
-export async function disableUser(
-	database: Database,
-	userId: string,
-	actorId: string | null,
-	organizationId = "default",
-	actor?: MemberActor,
-): Promise<void> {
-	if (actorId === userId) throw new HttpInputError("不能停用当前登录管理员", 403);
-	await database.transaction(async (tx) => {
-		await assertManageableMember(tx, organizationId, userId, actor ?? { id: actorId, isSuperAdmin: false });
-		await tx.query(
-			"UPDATE users SET disabled_at=COALESCE(disabled_at,now()),updated_at=now() WHERE id=$1 AND organization_id=$2",
-			[userId, organizationId],
-		);
-		await tx.query("UPDATE sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1", [userId]);
-		if (actor) await memberAudit(tx, organizationId, actor.id, "member.disabled", userId);
-	});
-}
-
-export async function restoreUser(
-	database: Database,
-	organizationId: string,
-	userId: string,
-	actor: MemberActor,
-): Promise<void> {
-	await database.transaction(async (tx) => {
-		await assertManageableMember(tx, organizationId, userId, actor);
-		await tx.query("UPDATE users SET disabled_at=NULL,updated_at=now() WHERE id=$1 AND organization_id=$2", [
-			userId,
-			organizationId,
-		]);
-		// Restoring an account never revives a previously revoked token.
-		await tx.query("UPDATE sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1", [userId]);
-		await memberAudit(tx, organizationId, actor.id, "member.restored", userId);
-	});
-}
-
-export async function resetMemberPassword(
-	database: Database,
-	organizationId: string,
-	userId: string,
-	input: unknown,
-	actor: MemberActor,
-): Promise<void> {
-	const data = z.object({ password: z.string().min(12).max(1024) }).parse(input),
-		hash = await passwordHash(data.password);
-	await database.transaction(async (tx) => {
-		await assertManageableMember(tx, organizationId, userId, actor);
-		await tx.query("UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1", [userId, hash]);
-		await tx.query("UPDATE sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1", [userId]);
-		await memberAudit(tx, organizationId, actor.id, "member.password_reset", userId);
-	});
-}
-
 export async function changeOwnPassword(
 	database: Database,
 	request: IncomingMessage,
 	identity: Identity,
 	input: unknown,
 ): Promise<void> {
-	if (!identity.id) throw new HttpInputError("免登录模式不能修改密码", 400);
+	if (!identity.id) throw new HttpInputError("本机免登录模式未启用密码账号", 400);
 	const userId = identity.id;
 	loginLimiter.check(`password-change:${userId}`, `authenticated:${userId}`);
 	const data = z
@@ -479,7 +340,11 @@ export async function changeOwnPassword(
 			"UPDATE sessions SET credential_version=(SELECT credential_version FROM users WHERE id=$1) WHERE user_id=$1 AND token_hash=$2 AND revoked_at IS NULL",
 			[userId, token ? hashToken(token) : ""],
 		);
-		await memberAudit(tx, identity.homeOrganizationId, userId, "member.password_changed", userId);
+		await tx.query(
+			`INSERT INTO audit_logs(id,organization_id,actor_user_id,action,target_type,target_id,metadata)
+			 VALUES($1,$2,$3,'admin.password_changed','user',$4,'{}'::jsonb)`,
+			[randomUUID(), identity.homeOrganizationId, userId, userId],
+		);
 	});
 }
 

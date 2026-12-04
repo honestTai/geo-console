@@ -7,6 +7,7 @@
 	"engines": { "node": "24.x" },
 	"scripts": {
 		"geo": "tsx scripts/geo.ts",
+		"mcp": "tsx apps/mcp-server/src/index.ts",
 		"dev": "tsx scripts/geo.ts start",
 		"build": "turbo build",
 		"desktop": "corepack pnpm --filter @geo/desktop dev",
@@ -20,8 +21,8 @@
 		"docs:build": "node scripts/build-public-docs.mjs",
 		"docs:check": "node scripts/validate-help-docs.mjs",
 		"test": "turbo test",
-		"lint": "biome check --diagnostic-level=error --config-path=biome.json apps/log-service/src apps/runner/src apps/web/src apps/web/vite.config.ts apps/worker/src packages/authorization/src packages/core/src packages/evidence/src packages/logging/src packages/metrics/src packages/search-providers/src scripts/geo.ts scripts/desktop-update-manifest.mjs scripts/stage-desktop-update.mjs",
-		"lint:fix": "biome check --write --diagnostic-level=error --config-path=biome.json apps/log-service/src apps/runner/src apps/web/src apps/web/vite.config.ts apps/worker/src packages/authorization/src packages/core/src packages/evidence/src packages/logging/src packages/metrics/src packages/search-providers/src scripts/geo.ts scripts/desktop-update-manifest.mjs scripts/stage-desktop-update.mjs",
+		"lint": "biome check --diagnostic-level=error --config-path=biome.json apps/log-service/src apps/mcp-server/src apps/runner/src apps/web/src apps/web/vite.config.ts apps/worker/src packages/authorization/src packages/core/src packages/evidence/src packages/logging/src packages/metrics/src packages/search-providers/src scripts/geo.ts scripts/desktop-update-manifest.mjs scripts/stage-desktop-update.mjs",
+		"lint:fix": "biome check --write --diagnostic-level=error --config-path=biome.json apps/log-service/src apps/mcp-server/src apps/runner/src apps/web/src apps/web/vite.config.ts apps/worker/src packages/authorization/src packages/core/src packages/evidence/src packages/logging/src packages/metrics/src packages/search-providers/src scripts/geo.ts scripts/desktop-update-manifest.mjs scripts/stage-desktop-update.mjs",
 		"license-check": "node scripts/check-licenses.mjs"
 	},
 	"devDependencies": {

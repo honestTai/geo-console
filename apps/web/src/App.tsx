@@ -1,58 +1,52 @@
-import { IconBuilding, IconCpu, IconSettings } from "@tabler/icons-react";
+import { IconBuilding, IconPlugConnected, IconShieldCheck } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessContext, hasPermission, ProjectReadOnlyContext } from "./access";
+import { AccessContext, Button, DashboardModeContext, ProjectReadOnlyContext } from "./access";
 import { ApiError, api, post } from "./api";
+import {
+	type ApprovalsHubTab,
+	AuditDiagnosisHub,
+	type AuditDiagnosisTab,
+	ContentHub,
+	type ContentHubTab,
+	type LogsHubTab,
+	ReportHub,
+	type ReportHubTab,
+} from "./components/DashboardHubs";
 import { AccountControl, Login } from "./components/Login";
 import { ManagementWorkspace } from "./components/Management";
 import { ProjectHome } from "./components/ProjectHome";
-import { AppShell, type ShellNavigationItem, type SpaceSwitcherItem } from "./components/Shell";
+import { AppShell, type SpaceSwitcherItem } from "./components/Shell";
 import { ViewBoundary } from "./components/ViewBoundary";
-import { WebsiteAudit } from "./components/WebsiteAudit";
 import { WebsiteEvidenceViewer } from "./components/WebsiteEvidenceViewer";
-import {
-	AgentPlatform,
-	Articles,
-	Attribution,
-	CustomerKnowledge,
-	CustomerManagement,
-	Diagnosis,
-	Evidence,
-	Monitoring,
-	Onboarding,
-	Overview,
-	Publications,
-	Remediation,
-	Report,
-	Workbench,
-} from "./lazy-views";
+import { Evidence, Monitoring, Overview } from "./lazy-views";
 import {
 	type AgentSectionKey,
 	DEFAULT_PAGE_SIZE,
-	managementViews,
-	type NavigationItem,
+	type McpWorkspaceInfo,
 	type Paginated,
 	type Project,
 	type ProjectSummary,
-	systemManagementViews,
 	type UserIdentity,
 	type View,
 	type WorkspaceSpace,
 } from "./types";
 import { BrandLoading } from "./ui/BrandLoading";
 import { type EvidenceFocus, NavigationContext, type WorkspaceNavigation } from "./ui/navigation";
-import {
-	agentSectionItems,
-	navigationIcons,
-	projectPagePermissions,
-	projectViewGroup,
-	views,
-} from "./ui/workspace-views";
+import { projectDashboardNav } from "./ui/workspace-views";
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Top-level application state keeps authentication and three-space navigation transitions atomic.
+const APPROVAL_SECTIONS = new Set<ApprovalsHubTab>([
+	"gates",
+	"comments",
+	"vault",
+	"browser",
+	"verifications",
+	"missions",
+]);
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Top-level Dashboard state keeps authentication, customer scope, and two-space hub transitions atomic.
 export function App() {
 	const [user, setUser] = useState<UserIdentity | null>(null);
 	const [authReady, setAuthReady] = useState(false);
-	const [navigation, setNavigation] = useState<NavigationItem[]>([]);
 	const [projects, setProjects] = useState<ProjectSummary[]>([]);
 	const [projectPagination, setProjectPagination] = useState<Paginated<ProjectSummary>>({
 		items: [],
@@ -69,92 +63,82 @@ export function App() {
 	const [project, setProject] = useState<Project | null>(null);
 	const [space, setSpace] = useState<WorkspaceSpace>("projects");
 	const [view, setView] = useState<View>("overview");
-	const [systemView, setSystemView] = useState<View>("customers");
-	const [agentSection, setAgentSection] = useState<AgentSectionKey>("gates");
-	const [agentScopeToProject, setAgentScopeToProject] = useState(true);
+	const [systemView, setSystemView] = useState<View>("approvals");
+	const [auditDiagnosisTab, setAuditDiagnosisTab] = useState<AuditDiagnosisTab>("audit");
+	const [contentHubTab, setContentHubTab] = useState<ContentHubTab>("articles");
+	const [reportHubTab, setReportHubTab] = useState<ReportHubTab>("report");
+	const [approvalsTab, setApprovalsTab] = useState<ApprovalsHubTab>("gates");
+	const [logsTab, setLogsTab] = useState<LogsHubTab>("serviceLogs");
+	const [pendingApprovals, setPendingApprovals] = useState(0);
 	const [viewFilter, setViewFilter] = useState<string | null>(null);
-	const [creating, setCreating] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [evidenceFocus, setEvidenceFocus] = useState<EvidenceFocus>(null);
 	const [websiteEvidenceId, setWebsiteEvidenceId] = useState<string | null>(null);
 	const [batchFocus, setBatchFocus] = useState<string | null>(null);
-	const [workbenchDraft, setWorkbenchDraft] = useState<string | null>(null);
 
-	const availableViews = useMemo(
-		() =>
-			navigation
-				.map((item) => {
-					const registered = views.find((viewItem) => viewItem.id === item.navigation_key);
-					const entry: ShellNavigationItem<View> | null = registered
-						? {
-								...registered,
-								label: item.label,
-								icon: navigationIcons[item.icon_key] ?? registered.icon,
-								group: item.group_label,
-							}
-						: null;
-					return entry;
-				})
-				.filter((item): item is ShellNavigationItem<View> => item !== null),
-		[navigation],
+	const spaces = useMemo<SpaceSwitcherItem[]>(
+		() => [
+			{ id: "projects", label: "客户看板", icon: IconBuilding },
+			{ id: "system", label: "系统与接入", icon: IconPlugConnected },
+		],
+		[],
 	);
 
-	const projectViews = useMemo(
-		() =>
-			availableViews
-				.filter((item) => !managementViews.includes(item.id))
-				.map((item) => ({
-					...item,
-					group: projectViewGroup[item.id] ?? item.group ?? "客户工作台",
-				})),
-		[availableViews],
-	);
+	const handleSelectSpace = useCallback((nextSpace: WorkspaceSpace) => {
+		setViewFilter(null);
+		setSpace(nextSpace);
+	}, []);
 
-	const systemViews = useMemo(
-		() => availableViews.filter((item) => systemManagementViews.includes(item.id)),
-		[availableViews],
-	);
-
-	const canAccessAgentSpace = useMemo(
-		() => availableViews.some((item) => item.id === "agentPlatform"),
-		[availableViews],
-	);
-
-	const spaces = useMemo<SpaceSwitcherItem[]>(() => {
-		const items: SpaceSwitcherItem[] = [];
-		if (projectViews.length > 0 || availableViews.some((item) => item.id === "customers"))
-			items.push({ id: "projects", label: "客户工作台", icon: IconBuilding });
-		if (canAccessAgentSpace) items.push({ id: "agent", label: "Agent 协作", icon: IconCpu });
-		if (systemViews.length > 0) items.push({ id: "system", label: "系统管理", icon: IconSettings });
-		return items;
-	}, [availableViews, canAccessAgentSpace, projectViews.length, systemViews.length]);
-
-	const handleSelectSpace = useCallback(
-		(nextSpace: WorkspaceSpace) => {
-			setViewFilter(null);
-			setSpace(nextSpace);
-			if (nextSpace === "system" && systemViews.length && !systemViews.some((item) => item.id === systemView)) {
-				setSystemView(systemViews[0].id);
-			}
-			if (nextSpace === "agent" && project) {
-				setAgentScopeToProject(true);
-			}
-		},
-		[project, systemView, systemViews],
-	);
+	const openSystemView = useCallback((next: View) => {
+		if (next === "auditLogs") {
+			setLogsTab("auditLogs");
+			setSystemView("logs");
+		} else if (next === "serviceLogs") {
+			setLogsTab("serviceLogs");
+			setSystemView("logs");
+		} else if (next === "agentPlatform" || next === "approvals") {
+			setSystemView("approvals");
+		} else if (next === "mcp" || next === "settings" || next === "logs") {
+			setSystemView(next);
+		} else {
+			setSystemView("approvals");
+		}
+		setSpace("system");
+	}, []);
 
 	const workspaceNavigation = useMemo<WorkspaceNavigation>(
 		() => ({
 			openView: (next, filter) => {
 				setViewFilter(filter ?? null);
-				if (next === "agentPlatform") {
-					setSpace("agent");
+				if (
+					next === "agentPlatform" ||
+					next === "approvals" ||
+					next === "mcp" ||
+					next === "settings" ||
+					next === "logs" ||
+					next === "auditLogs" ||
+					next === "serviceLogs"
+				) {
+					openSystemView(next);
 					return;
 				}
-				if (systemManagementViews.includes(next)) {
-					setSystemView(next);
-					setSpace("system");
+				if (next === "audit" || next === "diagnosis" || next === "remediation") {
+					setAuditDiagnosisTab(next);
+					setView("auditDiagnosis");
+					setSpace("projects");
+					return;
+				}
+				if (next === "articles" || next === "customerKnowledge" || next === "publications") {
+					setContentHubTab(next);
+					setView("contentHub");
+					setSpace("projects");
+					return;
+				}
+				if (next === "report" || next === "attribution") {
+					setReportHubTab(next);
+					setView("reportHub");
+					setSpace("projects");
 					return;
 				}
 				setView(next);
@@ -164,20 +148,16 @@ export function App() {
 			openProjectList: () => {
 				setProjectId(null);
 				setProject(null);
+				setWebsiteEvidenceId(null);
 				setSpace("projects");
 			},
-			openAgentSection: (section = "gates") => {
-				if (!canAccessAgentSpace) return;
-				setAgentSection(section);
-				setAgentScopeToProject(Boolean(projectId));
-				setSpace("agent");
-			},
-			openSystemView: (next) => {
-				if (!systemViews.some((item) => item.id === next)) return;
-				setSystemView(next);
+			openAgentSection: (section: AgentSectionKey = "gates") => {
+				setApprovalsTab(APPROVAL_SECTIONS.has(section as ApprovalsHubTab) ? (section as ApprovalsHubTab) : "gates");
+				setSystemView("approvals");
 				setSpace("system");
 			},
-			panelViews: projectViews.map((item) => ({ id: item.id, label: item.label })),
+			openSystemView,
+			panelViews: projectDashboardNav.map((item) => ({ id: item.id, label: item.label })),
 			openEvidence: (evidenceId) => {
 				if (!projectId) return;
 				const request = ++evidenceRequest.current;
@@ -189,10 +169,6 @@ export function App() {
 						if (!isCurrent()) return;
 						if (reference.kind === "audit" || reference.kind === "snapshot") setWebsiteEvidenceId(evidenceId);
 						else {
-							if (!projectViews.some((item) => item.id === "evidence")) {
-								setError("当前账号没有证据中心的查看权限，请联系管理员授权；没有打开其他记录作为替代。");
-								return;
-							}
 							setEvidenceFocus({ evidenceId, ...reference });
 							setView("evidence");
 							setSpace("projects");
@@ -207,26 +183,16 @@ export function App() {
 				setView("monitor");
 				setSpace("projects");
 			},
-			openWorkbench: (message) => {
-				setWorkbenchDraft(message ?? null);
-				setView("workbench");
-				setSpace("projects");
+			openWorkbench: () => {
+				setSystemView("mcp");
+				setSpace("system");
 			},
 		}),
-		[canAccessAgentSpace, projectId, projectViews, systemViews, viewFilter],
+		[openSystemView, projectId, viewFilter],
 	);
 
 	const loadProjects = useCallback(async () => {
 		if (!user) return;
-		const canReadProjects =
-			user.isSuperAdmin ||
-			user.permissions.includes("page.customers") ||
-			projectPagePermissions.some((permission) => user.permissions.includes(permission));
-		if (!canReadProjects) {
-			setProjects([]);
-			setLoading(false);
-			return;
-		}
 		try {
 			const params = new URLSearchParams({
 				page: String(projectPagination.page),
@@ -237,374 +203,235 @@ export function App() {
 			setProjects(result.items);
 			setProjectPagination(result);
 		} catch (reason) {
-			setError(reason instanceof Error ? reason.message : "项目加载失败");
+			setError(reason instanceof Error ? reason.message : "客户列表加载失败");
 		} finally {
 			setLoading(false);
 		}
 	}, [projectPagination.page, projectPagination.pageSize, projectSearch, user]);
 
-	const loadNavigation = useCallback(async () => {
+	const loadPendingApprovals = useCallback(async () => {
 		if (!user) return;
 		try {
-			const result = await api<{ items: NavigationItem[] }>("/api/rbac/navigation");
-			setNavigation(result.items);
-		} catch (reason) {
-			setError(reason instanceof Error ? reason.message : "导航权限加载失败");
+			const info = await api<McpWorkspaceInfo>("/api/mcp/info");
+			setPendingApprovals(info.pendingApprovals.total);
+		} catch {
+			// 静默忽略徽标刷新失败，不干扰主看板
 		}
 	}, [user]);
 
-	const loadProject = useCallback(async () => {
-		if (!projectId) return;
+	const loadProject = useCallback(async (id: string) => {
+		setError(null);
 		try {
-			const nextProject = await api<Project>(`/api/projects/${projectId}`);
-			if (evidenceProject.current === projectId) setProject(nextProject);
+			const detail = await api<Project>(`/api/projects/${id}`);
+			setProject(detail);
 		} catch (reason) {
-			if (evidenceProject.current !== projectId) return;
-			setError(reason instanceof Error ? reason.message : "项目加载失败");
-			if (reason instanceof ApiError && reason.status === 404) {
+			setError(reason instanceof Error ? reason.message : "客户看板加载失败");
+		}
+	}, []);
+
+	const refreshAuth = useCallback(async (options?: { initial?: boolean }) => {
+		try {
+			const result = await api<{ user: UserIdentity }>("/api/auth/me");
+			setUser(result.user);
+			setError(null);
+			return true;
+		} catch (reason) {
+			if (reason instanceof ApiError && reason.status === 401) {
+				setUser(null);
+				setProjects([]);
 				setProjectId(null);
 				setProject(null);
+				return false;
 			}
+			if (!options?.initial) setError(reason instanceof Error ? reason.message : "登录状态同步失败");
+			return false;
+		} finally {
+			if (options?.initial) setAuthReady(true);
 		}
-	}, [projectId]);
-
-	useEffect(() => {
-		if (!projectId) return;
-		const refresh = () => {
-			if (document.visibilityState !== "hidden") void loadProject();
-		};
-		const timer = window.setInterval(refresh, 15_000);
-		window.addEventListener("focus", refresh);
-		return () => {
-			clearInterval(timer);
-			window.removeEventListener("focus", refresh);
-		};
-	}, [projectId, loadProject]);
-
-	useEffect(() => {
-		api<{ user: UserIdentity }>("/api/auth/me")
-			.then((result) => setUser(result.user))
-			.catch((reason) => {
-				if (!(reason instanceof ApiError) || reason.status !== 401)
-					setError(reason instanceof Error ? reason.message : "身份检查失败");
-			})
-			.finally(() => setAuthReady(true));
 	}, []);
 
 	useEffect(() => {
-		void loadNavigation();
-	}, [loadNavigation]);
+		void refreshAuth({ initial: true });
+	}, [refreshAuth]);
 
-	const signedInId = user?.id;
 	useEffect(() => {
-		if (!signedInId) return;
-		const controller = new AbortController();
-		let pending = false;
-		const refreshIdentity = async () => {
-			if (pending || document.visibilityState === "hidden") return;
-			pending = true;
-			try {
-				const result = await api<{ user: UserIdentity }>("/api/auth/me", { signal: controller.signal });
-				if (controller.signal.aborted) return;
-				setUser((current) => (JSON.stringify(current) === JSON.stringify(result.user) ? current : result.user));
-			} catch (reason) {
-				if (!controller.signal.aborted && reason instanceof ApiError && reason.status === 401) {
-					setUser(null);
-					setNavigation([]);
-					setProjectId(null);
-					setProject(null);
-				}
-			} finally {
-				pending = false;
+		if (!user) return;
+		const refresh = () => {
+			if (document.visibilityState !== "hidden") {
+				void refreshAuth();
+				void loadPendingApprovals();
 			}
 		};
-		const timer = window.setInterval(() => void refreshIdentity(), 15_000);
-		const onFocus = () => void refreshIdentity();
-		window.addEventListener("focus", onFocus);
-		document.addEventListener("visibilitychange", onFocus);
+		const timer = window.setInterval(refresh, 20_000);
+		window.addEventListener("focus", refresh);
 		return () => {
-			controller.abort();
-			clearInterval(timer);
-			window.removeEventListener("focus", onFocus);
-			document.removeEventListener("visibilitychange", onFocus);
+			window.clearInterval(timer);
+			window.removeEventListener("focus", refresh);
 		};
-	}, [signedInId]);
+	}, [loadPendingApprovals, refreshAuth, user]);
 
 	useEffect(() => {
-		if (!user || !projectId) return;
-		if (
-			(!user.isSuperAdmin && !projectPagePermissions.some((permission) => user.permissions.includes(permission))) ||
-			(!user.allProjects && !user.projectIds.includes(projectId))
-		) {
-			setProjectId(null);
-			setProject(null);
+		if (user) {
+			void loadProjects();
+			void loadPendingApprovals();
+		} else if (authReady) {
+			setLoading(false);
 		}
-	}, [user, projectId]);
+	}, [authReady, loadPendingApprovals, loadProjects, user]);
 
 	useEffect(() => {
-		void loadProjects();
-	}, [loadProjects]);
+		if (user && projectId) void loadProject(projectId);
+	}, [loadProject, projectId, user]);
 
-	useEffect(() => {
-		void loadProject();
-	}, [loadProject]);
+	const refreshCurrentProject = useCallback(async () => {
+		if (projectId) await loadProject(projectId);
+		await Promise.all([loadProjects(), loadPendingApprovals()]);
+	}, [loadPendingApprovals, loadProject, loadProjects, projectId]);
 
-	useEffect(() => {
-		if (projectViews.length && !projectViews.some((item) => item.id === view)) {
-			setView(projectViews[0].id);
-		}
-	}, [projectViews, view]);
-
-	useEffect(() => {
-		if (systemViews.length && !systemViews.some((item) => item.id === systemView)) {
-			setSystemView(systemViews[0].id);
-		}
-	}, [systemView, systemViews]);
-
-	useEffect(() => {
-		if (spaces.length && !spaces.some((item) => item.id === space)) {
-			setSpace(spaces[0].id);
-		}
-	}, [space, spaces]);
-
-	// 切换业务视图时重新拉取项目：Agent、周期监测或其他成员在别的页面创建的批次/任务不能停留在打开项目时的快照里
-	const projectLoaded = project !== null && project.id === projectId;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: view 与 space 是触发时机；首次加载由 loadProject 的 effect 负责
-	useEffect(() => {
-		if (projectLoaded && space === "projects") void loadProject();
-	}, [view, space]);
-
-	// 切换视图时清掉报告页 Anchor 留下的 location.hash，避免残留到其他页面
-	// biome-ignore lint/correctness/useExhaustiveDependencies: view 与 space 是触发时机，effect 只操作 window.location
-	useEffect(() => {
-		if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-	}, [view, space, systemView, agentSection]);
-
-	async function logoutUser() {
+	async function logout() {
 		await post("/api/auth/logout");
 		setUser(null);
-		setNavigation([]);
 		setProjects([]);
 		setProjectId(null);
 		setProject(null);
 		setSpace("projects");
-		setLoading(false);
 	}
 
-	if (!authReady || (user && loading))
+	if (!authReady)
 		return (
-			<main className="zz-loading-screen">
-				<BrandLoading label="正在打开 ZZ Geo" />
+			<main className="page-loading">
+				<BrandLoading label="正在连接 ZZ Geo 看板" />
 			</main>
 		);
 	if (!user)
 		return (
 			<Login
 				error={error}
-				onLogin={(identity) => {
-					setError(null);
+				onLogin={(nextUser) => {
+					setUser(nextUser);
 					setLoading(true);
-					setUser(identity);
 				}}
 			/>
 		);
-	if (!user.isSuperAdmin && !user.permissions.some((permission) => permission.startsWith("page.")))
+
+	if (space === "system") {
 		return (
-			<main className="center">
-				<h1>当前账号尚未获得页面权限</h1>
-				<p>请联系系统管理员分配角色与客户访问范围；权限更新后页面会自动刷新。</p>
-				<AccountControl user={user} onLogout={logoutUser} />
+			<AccessContext.Provider value={user}>
+				<DashboardModeContext.Provider value={true}>
+					<NavigationContext.Provider value={workspaceNavigation}>
+						<ManagementWorkspace
+							view={systemView}
+							user={user}
+							spaces={spaces}
+							activeSpace="system"
+							onSelectSpace={handleSelectSpace}
+							onBack={() => setSpace("projects")}
+							onSelectView={openSystemView}
+							onLogout={logout}
+							approvalsTab={approvalsTab}
+							onApprovalsTabChange={setApprovalsTab}
+							logsTab={logsTab}
+							onLogsTabChange={setLogsTab}
+							project={project}
+						/>
+					</NavigationContext.Provider>
+				</DashboardModeContext.Provider>
+			</AccessContext.Provider>
+		);
+	}
+
+	if (!projectId) {
+		return (
+			<AccessContext.Provider value={user}>
+				<DashboardModeContext.Provider value={true}>
+					<NavigationContext.Provider value={workspaceNavigation}>
+						{loading ? (
+							<main className="page-loading">
+								<BrandLoading label="正在加载客户看板" />
+							</main>
+						) : (
+							<ProjectHome
+								account={<AccountControl user={user} onLogout={logout} />}
+								projects={projects}
+								spaces={spaces}
+								activeSpace="projects"
+								onSelectSpace={handleSelectSpace}
+								onOpenSettings={() => openSystemView("settings")}
+								onOpenMcp={() => openSystemView("mcp")}
+								onOpenApprovals={() => openSystemView("approvals")}
+								pendingApprovalCount={pendingApprovals}
+								pagination={projectPagination}
+								search={projectSearch}
+								onSearch={(value) => {
+									setProjectSearch(value);
+									setProjectPagination((current) => ({ ...current, page: 1 }));
+								}}
+								onPage={(page) => setProjectPagination((current) => ({ ...current, page }))}
+								onPageSize={(pageSize) => setProjectPagination((current) => ({ ...current, page: 1, pageSize }))}
+								onOpen={(id) => {
+									setProjectId(id);
+									setWebsiteEvidenceId(null);
+									setView("overview");
+									setSpace("projects");
+								}}
+								error={error}
+							/>
+						)}
+					</NavigationContext.Provider>
+				</DashboardModeContext.Provider>
+			</AccessContext.Provider>
+		);
+	}
+
+	if (!project)
+		return (
+			<main className="page-loading">
+				<BrandLoading label="正在打开客户看板" />
 			</main>
 		);
 
-	const customerContent = (
-		<CustomerManagement
-			organizationName={user.organizationName}
-			canOpenWorkspace={projectViews.length > 0}
-			onOpenProject={(id) => {
-				const next = projectViews[0];
-				if (next) {
-					setView(next.id);
-					setProjectId(id);
-					setSpace("projects");
-				}
-			}}
-			onCreated={async () => {
-				const result = await api<{ user: UserIdentity }>("/api/auth/me");
-				setUser(result.user);
-				await loadProjects();
-			}}
-			onChanged={async () => {
-				await loadProjects();
-				await loadProject();
-			}}
-		/>
+	const accountSlot = (
+		<div className="topbar-account-cluster">
+			{pendingApprovals > 0 && (
+				<Button size="small" icon={<IconShieldCheck size={14} />} onClick={() => openSystemView("approvals")}>
+					待审批 ({pendingApprovals})
+				</Button>
+			)}
+			<AccountControl user={user} onLogout={logout} />
+		</div>
 	);
 
-	let content: React.ReactNode;
-	if (space === "agent" && canAccessAgentSpace) {
-		const scopedProject = agentScopeToProject ? project : null;
-		content = (
-			<AppShell<AgentSectionKey>
-				project={null}
-				view={agentSection}
-				navigation={agentSectionItems}
-				spaces={spaces}
-				activeSpace="agent"
-				onSelectSpace={handleSelectSpace}
-				error={error}
-				title="Agent 协作"
-				subtitle={scopedProject ? undefined : "多 CLI Agent、本地 Runner、Vault 与自动闭环"}
-				switchLabel={project ? `返回 ${project.name}` : "返回客户列表"}
-				contextExtra={
-					scopedProject ? (
-						<span className="topbar-context-pill">
-							当前客户：{scopedProject.name}
-							<button type="button" onClick={() => setAgentScopeToProject(false)}>
-								查看全部客户
-							</button>
-						</span>
-					) : project ? (
-						<span className="topbar-context-pill">
-							全部客户视角
-							<button type="button" onClick={() => setAgentScopeToProject(true)}>
-								仅看 {project.name}
-							</button>
-						</span>
-					) : undefined
-				}
-				account={<AccountControl user={user} onLogout={logoutUser} />}
-				onSwitchProject={() => setSpace("projects")}
-				onSelectView={setAgentSection}
-			>
-				<ViewBoundary resetKey={`agent:${agentSection}:${scopedProject?.id ?? "all"}`}>
-					<AgentPlatform project={scopedProject} controlledSection={agentSection} onSectionChange={setAgentSection} />
-				</ViewBoundary>
-			</AppShell>
-		);
-	} else if (space === "system" && systemViews.length > 0) {
-		content = (
-			<ViewBoundary resetKey={`system:${systemView}`}>
-				<ManagementWorkspace
-					view={systemView}
-					user={user}
-					navigation={availableViews}
-					spaces={spaces}
-					activeSpace="system"
-					onSelectSpace={handleSelectSpace}
-					onBack={() => setSpace("projects")}
-					onSelectView={setSystemView}
-					onLogout={logoutUser}
-					customerContent={customerContent}
-				/>
-			</ViewBoundary>
-		);
-	} else if (!projectId) {
-		const settingsPermitted = systemViews.some((item) => item.id === "settings");
-		content = (
-			<ProjectHome
-				account={<AccountControl user={user} onLogout={logoutUser} />}
-				projects={projects}
-				spaces={spaces}
-				activeSpace="projects"
-				onSelectSpace={handleSelectSpace}
-				onOpenSettings={
-					settingsPermitted
-						? () => {
-								setSystemView("settings");
-								setSpace("system");
-							}
-						: undefined
-				}
-				onOpenAgentSpace={
-					canAccessAgentSpace
-						? () => {
-								setAgentSection("gates");
-								setSpace("agent");
-							}
-						: undefined
-				}
-				pagination={projectPagination}
-				search={projectSearch}
-				onSearch={(value) => {
-					setProjectSearch(value);
-					setProjectPagination((current) => ({ ...current, page: 1 }));
-				}}
-				onPage={(page) => setProjectPagination((current) => ({ ...current, page }))}
-				onPageSize={(pageSize) => setProjectPagination((current) => ({ ...current, page: 1, pageSize }))}
-				onOpen={(id) => {
-					setView(projectViews[0]?.id ?? "overview");
-					setProjectId(id);
-					setSpace("projects");
-				}}
-				onCreate={() => setCreating(true)}
-				creating={creating}
-				onClose={() => setCreating(false)}
-				onCreated={(id) => {
-					setCreating(false);
-					void api<{ user: UserIdentity }>("/api/auth/me")
-						.then((result) => {
-							setUser(result.user);
-							setProjectId(id);
-							setSpace("projects");
-							void loadProjects();
-						})
-						.catch((reason) => setError(reason instanceof Error ? reason.message : "新客户已创建，请刷新访问权限"));
-				}}
-				error={error}
-			/>
-		);
-	} else {
-		content = (
-			<AppShell
-				project={project}
-				view={view}
-				navigation={projectViews}
-				spaces={spaces}
-				activeSpace="projects"
-				onSelectSpace={handleSelectSpace}
-				error={error}
-				account={<AccountControl user={user} onLogout={logoutUser} />}
-				switchLabel={project ? `切换客户 · ${project.name}` : "返回客户列表"}
-				wideWorkspace={view === "workbench"}
-				onSwitchProject={() => {
-					setProjectId(null);
-					setProject(null);
-				}}
-				onSelectView={(next) => {
-					setViewFilter(null);
-					setView(next);
-				}}
-			>
-				<ViewBoundary resetKey={`${projectId}:${view}`}>
-					<ProjectReadOnlyContext.Provider value={project?.status === "archived"}>
-						{!project ? (
-							<BrandLoading label="正在读取客户资料" />
-						) : !["active", "archived"].includes(project.status) &&
-							view !== "workbench" &&
-							view !== "customerKnowledge" ? (
-							<Onboarding
-								project={project}
-								refresh={async () => {
-									await loadProject();
-									await loadProjects();
-								}}
-							/>
-						) : (
-							<>
-								{view === "workbench" && (
-									<Workbench
-										project={project}
-										initialMessage={workbenchDraft}
-										onConsumeInitial={() => setWorkbenchDraft(null)}
-										refresh={loadProject}
-									/>
-								)}
-								{view === "overview" && <Overview project={project} refresh={loadProject} />}
+	return (
+		<AccessContext.Provider value={user}>
+			<DashboardModeContext.Provider value={true}>
+				<ProjectReadOnlyContext.Provider value={project.status === "archived"}>
+					<NavigationContext.Provider value={workspaceNavigation}>
+						<AppShell
+							project={project}
+							view={view}
+							navigation={projectDashboardNav}
+							spaces={spaces}
+							activeSpace="projects"
+							onSelectSpace={handleSelectSpace}
+							error={error}
+							account={accountSlot}
+							onSwitchProject={() => {
+								setProjectId(null);
+								setProject(null);
+								setWebsiteEvidenceId(null);
+							}}
+							onSelectView={(nextView) => {
+								setViewFilter(null);
+								setView(nextView);
+								void loadProject(project.id);
+							}}
+						>
+							<ViewBoundary resetKey={`${project.id}:${view}`}>
+								{view === "overview" && <Overview project={project} refresh={refreshCurrentProject} />}
 								{view === "monitor" && (
 									<Monitoring
 										project={project}
-										refresh={loadProject}
+										refresh={refreshCurrentProject}
 										focusBatchId={batchFocus}
 										onConsumeFocus={() => setBatchFocus(null)}
 									/>
@@ -612,33 +439,32 @@ export function App() {
 								{view === "evidence" && (
 									<Evidence project={project} focus={evidenceFocus} onConsumeFocus={() => setEvidenceFocus(null)} />
 								)}
-								{view === "audit" && <WebsiteAudit project={project} refresh={loadProject} />}
-								{websiteEvidenceId && (
-									<WebsiteEvidenceViewer
-										key={`${project.id}:${websiteEvidenceId}`}
-										projectId={project.id}
-										evidenceId={websiteEvidenceId}
-										onClose={() => setWebsiteEvidenceId(null)}
+								{view === "auditDiagnosis" && (
+									<AuditDiagnosisHub
+										project={project}
+										tab={auditDiagnosisTab}
+										onTabChange={setAuditDiagnosisTab}
+										refresh={refreshCurrentProject}
 									/>
 								)}
-								{view === "diagnosis" && <Diagnosis project={project} refresh={loadProject} />}
-								{view === "remediation" && <Remediation project={project} refresh={loadProject} />}
-								{view === "attribution" && <Attribution project={project} />}
-								{view === "report" && <Report project={project} />}
-								{view === "articles" && <Articles project={project} />}
-								{view === "customerKnowledge" && <CustomerKnowledge key={project.id} project={project} />}
-								{view === "publications" && <Publications key={project.id} project={project} />}
-							</>
+								{view === "contentHub" && (
+									<ContentHub project={project} tab={contentHubTab} onTabChange={setContentHubTab} />
+								)}
+								{view === "reportHub" && (
+									<ReportHub project={project} tab={reportHubTab} onTabChange={setReportHubTab} />
+								)}
+							</ViewBoundary>
+						</AppShell>
+						{websiteEvidenceId && (
+							<WebsiteEvidenceViewer
+								projectId={project.id}
+								evidenceId={websiteEvidenceId}
+								onClose={() => setWebsiteEvidenceId(null)}
+							/>
 						)}
-					</ProjectReadOnlyContext.Provider>
-				</ViewBoundary>
-			</AppShell>
-		);
-	}
-
-	return (
-		<AccessContext.Provider value={user}>
-			<NavigationContext.Provider value={workspaceNavigation}>{content}</NavigationContext.Provider>
+					</NavigationContext.Provider>
+				</ProjectReadOnlyContext.Provider>
+			</DashboardModeContext.Provider>
 		</AccessContext.Provider>
 	);
 }

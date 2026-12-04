@@ -24,25 +24,19 @@ import {
 	auditRequest,
 	authenticateRequest,
 	changeOwnPassword,
-	createUser,
-	disableUser,
 	ensureBootstrapAdmin,
 	type Identity,
 	listAuditLogs,
-	listUsers,
 	login,
 	logout,
-	resetMemberPassword,
-	restoreUser,
 } from "./auth";
-import { actorFromIdentity, authorizeArtifact, authorizeRequest, principalForIdentity } from "./authorization";
 import {
-	explainRequest,
-	listPolicies,
-	requireSystemAdministrator,
-	savePermission,
-	savePolicy,
-} from "./authorization/configuration";
+	AccessDeniedError,
+	actorFromIdentity,
+	authorizeArtifact,
+	authorizeRequest,
+	principalForIdentity,
+} from "./authorization";
 import { exportKnowledge, exportSettings, importKnowledge, importSettings } from "./config-transfer";
 import { handleContentRoutes } from "./content-routes";
 import {
@@ -61,7 +55,6 @@ import { archiveLibraryQuestion, createLibraryQuestion, listLibraryQuestions } f
 import { startLocalWorkers } from "./local-workers";
 import { loginClientAddress } from "./login-limiter";
 import { currentMeasurement, reparseMeasurement, reviewSemanticObservation } from "./measurement";
-import { listMemberOptions } from "./member-access";
 import { artifactSafetyHeaders, checkObjectStore, readArtifact } from "./object-store";
 import { parsePagination } from "./pagination";
 import { changeProjectLifecycle } from "./project-lifecycle";
@@ -73,16 +66,6 @@ import {
 	saveProviderConfig,
 	testProviderConfig,
 } from "./providers";
-import {
-	AccessDeniedError,
-	createRole,
-	deleteRole,
-	getDynamicNavigation,
-	getRbacCatalog,
-	listRoles,
-	updateRole,
-	updateUserAccess,
-} from "./rbac";
 import {
 	advanceReportWorkflow,
 	createReportShare,
@@ -121,7 +104,6 @@ import {
 	verifyTask,
 } from "./service";
 import { applyServiceLogRetention, getServiceLogs, getServiceLogsCsv } from "./service-log-proxy";
-import { canAccessProject } from "./tenancy";
 import { HttpInputError, json, readJson } from "./utils";
 import { getWebSearchTestStatus, listWebSearchEvidencePage, testWebSearch } from "./web-search";
 import { getEvidenceReference, getWebsiteEvidence } from "./website-evidence";
@@ -1008,9 +990,10 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 	if (path === "/api/auth/login" && request.method === "POST") {
 		const result = await login(database, response, await readJson(request, 16 * 1024), loginClientAddress(request));
 		requestOrganizationId = result.user.organizationId;
+		const client = request.headers["x-geo-client"];
 		json(response, 200, {
 			user: result.user,
-			sessionToken: request.headers["x-geo-client"] === "desktop" ? result.sessionToken : undefined,
+			sessionToken: client === "desktop" || client === "mcp" ? result.sessionToken : undefined,
 		});
 		return;
 	}
@@ -1050,87 +1033,49 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 		await logout(database, request, response);
 		return json(response, 200, { loggedOut: true });
 	}
-	if (path === "/api/rbac/navigation" && request.method === "GET") {
-		const isDesktop = request.headers["x-geo-client"] === "desktop";
-		return json(
-			response,
-			200,
-			await getDynamicNavigation(database, identity.permissions, identity.isSuperAdmin, isDesktop),
-		);
-	}
 	await authorizeRequest(database, await principalForIdentity(database, identity), request.method ?? "GET", path);
-	if (path.startsWith("/api/rbac/configuration")) {
-		const actor = actorFromIdentity(identity);
-		await requireSystemAdministrator(database, actor, identity.organizationId);
-		if (path === "/api/rbac/configuration/policies" && request.method === "GET")
-			return json(response, 200, await listPolicies(database, parsePagination(requestUrl)));
-		if (path === "/api/rbac/configuration/permissions" && request.method === "PUT") {
-			await savePermission(database, actor, identity.organizationId, await readJson(request));
-			return json(response, 200, { saved: true });
-		}
-		if (path === "/api/rbac/configuration/policies" && request.method === "POST")
-			return json(response, 201, await savePolicy(database, actor, identity.organizationId, await readJson(request)));
-		const policy = routeMatch(path, /^\/api\/rbac\/configuration\/policies\/([^/]+)$/);
-		if (policy && request.method === "PUT")
-			return json(
-				response,
-				200,
-				await savePolicy(database, actor, identity.organizationId, await readJson(request), policy[0]),
-			);
-		if (path === "/api/rbac/configuration/explain" && request.method === "POST")
-			return json(
-				response,
-				200,
-				await explainRequest(database, actor, identity.organizationId, await readJson(request)),
-			);
+	if (path === "/api/mcp/info" && request.method === "GET") {
+		const [providers, analysis, counts] = await Promise.all([
+			getProviderSettings(database, identity.organizationId),
+			getHRouterConfig(database, identity.organizationId),
+			database.query<{
+				project_count: number;
+				pending_gates: number;
+				pending_runs: number;
+				pending_replies: number;
+			}>(
+				`SELECT
+					(SELECT count(*)::int FROM projects WHERE organization_id=$1 AND deleted_at IS NULL) AS project_count,
+					(SELECT count(*)::int FROM agent_gates WHERE organization_id=$1 AND status='pending') AS pending_gates,
+					(SELECT count(*)::int FROM agent_runs WHERE organization_id=$1 AND status='awaiting_approval') AS pending_runs,
+					(SELECT count(*)::int FROM reply_drafts WHERE organization_id=$1 AND status='pending_approval') AS pending_replies`,
+				[identity.organizationId],
+			),
+		]);
+		const row = counts.rows[0];
+		return json(response, 200, {
+			serverName: "zz-geo-mcp",
+			protocolVersion: "2025-03-26",
+			apiOrigin: `http://${host}:${port}`,
+			authMode: identity.localBypass
+				? "local_bypass"
+				: process.env.GEO_API_TOKEN
+					? "api_token_or_login"
+					: "admin_login",
+			apiTokenConfigured: Boolean((process.env.GEO_API_TOKEN?.trim() ?? "").length >= 16),
+			configuredProviders: (providers as Array<{ providerId?: string; enabled?: boolean; configured?: boolean }>)
+				.filter((p) => p.enabled && p.configured && p.providerId)
+				.map((p) => String(p.providerId)),
+			analysisConfigured: analysis.configured,
+			projectCount: Number(row?.project_count ?? 0),
+			pendingApprovals: {
+				gates: Number(row?.pending_gates ?? 0),
+				agentRuns: Number(row?.pending_runs ?? 0),
+				commentReplies: Number(row?.pending_replies ?? 0),
+				total: Number(row?.pending_gates ?? 0) + Number(row?.pending_runs ?? 0) + Number(row?.pending_replies ?? 0),
+			},
+		});
 	}
-	if (path === "/api/rbac/catalog" && request.method === "GET")
-		return json(response, 200, await getRbacCatalog(database, identity.organizationId));
-	if (path === "/api/rbac/roles" && request.method === "GET")
-		return json(response, 200, await listRoles(database, identity.organizationId, parsePagination(requestUrl)));
-	if (path === "/api/rbac/roles" && request.method === "POST") {
-		const value = await createRole(database, identity.organizationId, await readJson(request));
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 201, value);
-	}
-	const role = routeMatch(path, /^\/api\/rbac\/roles\/([^/]+)$/);
-	if (role && request.method === "PUT") {
-		await updateRole(database, identity.organizationId, role[0], await readJson(request));
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 200, { saved: true });
-	}
-	if (role && request.method === "DELETE") {
-		await deleteRole(database, identity.organizationId, role[0]);
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 200, { deleted: true });
-	}
-	if (path === "/api/users/options" && request.method === "GET") {
-		const kind = z.enum(["roles", "projects"]).parse(requestUrl.searchParams.get("kind") ?? "roles");
-		return json(
-			response,
-			200,
-			await listMemberOptions(database, identity.organizationId, kind, parsePagination(requestUrl), identity),
-		);
-	}
-	const memberAction = routeMatch(path, /^\/api\/users\/([^/]+)\/(restore|password)$/);
-	if (memberAction && request.method === "POST") {
-		if (memberAction[1] === "restore") await restoreUser(database, identity.organizationId, memberAction[0], identity);
-		else
-			await resetMemberPassword(
-				database,
-				identity.organizationId,
-				memberAction[0],
-				await readJson(request, 16 * 1024),
-				identity,
-			);
-		return json(response, 200, { saved: true });
-	}
-	if (path === "/api/users" && request.method === "GET")
-		return json(
-			response,
-			200,
-			await listUsers(database, identity.organizationId, parsePagination(requestUrl), identity),
-		);
 	if (path === "/api/audit-logs" && request.method === "GET")
 		return json(response, 200, await listAuditLogs(database, identity.organizationId, parsePagination(requestUrl)));
 	if (path === "/api/service-logs" && request.method === "GET")
@@ -1147,22 +1092,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 		const result = await applyServiceLogRetention(identity.organizationId, await readJson(request));
 		await auditRequest(database, identity, request.method, path);
 		return json(response, 200, result);
-	}
-	if (path === "/api/users" && request.method === "POST") {
-		const value = await createUser(database, await readJson(request, 32 * 1024), identity.organizationId, identity);
-		// Domain audit and account creation commit together; no second post-commit write may turn success into a 500.
-		return json(response, 201, value);
-	}
-	const userAccess = routeMatch(path, /^\/api\/users\/([^/]+)\/access$/);
-	if (userAccess && request.method === "PUT") {
-		await updateUserAccess(database, identity.organizationId, userAccess[0], await readJson(request));
-		await auditRequest(database, identity, request.method, path);
-		return json(response, 200, { saved: true });
-	}
-	const user = routeMatch(path, /^\/api\/users\/([^/]+)$/);
-	if (user && request.method === "DELETE") {
-		await disableUser(database, user[0], identity.id, identity.organizationId, identity);
-		return json(response, 200, { disabled: true });
 	}
 
 	if (await handleAgentPlatformRoutes(database, request, response, path, identity)) return;

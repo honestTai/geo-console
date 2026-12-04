@@ -32,9 +32,7 @@ import {
 } from "./agent-platform-service";
 import { listPlatformVaultNotes } from "./agent-platform-vault";
 import { enqueueArticleQuality, reviewArticle, reviewArticleQuality, runOneArticleQualityJob } from "./article-quality";
-import { createUser } from "./auth";
 import { createPublicationOrder, savePublicationChannel, transitionPublication } from "./publications";
-import { createRole } from "./rbac";
 import { seedMetricSnapshot, testMeasurementContract } from "./test-support/measurement";
 import { sha256, stableJson } from "./utils";
 
@@ -55,52 +53,10 @@ async function setupP4P6Environment() {
 	await migrateDatabase(db);
 	await db.query(
 		`INSERT INTO users (id,organization_id,email,display_name,role,is_super_admin,password_hash)
-		 VALUES ('super-admin','default','super@example.com','系统超管','admin',true,'hash')`,
+		 VALUES ('super-admin','default','super@example.com','工作区管理员','admin',true,'hash')`,
 	);
-	const superActor = { id: "super-admin", isSuperAdmin: true, localBypass: false } as const;
 	const org = { id: "default" };
-
-	const permissions = [
-		"page.agent_platform",
-		"agent_platform.agents.register",
-		"agent_platform.agents.approve",
-		"agent_platform.runners.manage",
-		"agent_platform.rules.manage",
-		"agent_platform.events.ingest",
-		"agent_platform.missions.manage",
-		"agent_platform.gates.decide",
-		"agent_platform.vault.manage",
-		"agent_platform.vault.approve",
-		"agent_platform.vault.schema",
-		"agent_platform.browser.manage",
-		"agent_platform.comments.manage",
-		"agent_platform.verify.manage",
-		"articles.quality.run",
-		"articles.review",
-		"articles.quality.review",
-		"publications.channels.manage",
-		"publications.manage",
-		"publications.execute",
-		"publications.review",
-	];
-
-	const role = await createRole(db, org.id, {
-		name: "闭环管理员",
-		permissionKeys: permissions,
-	});
-	const admin = await createUser(
-		db,
-		{
-			email: "admin@loop.example",
-			displayName: "闭环管理员",
-			password: "strong-password-1234",
-			roleIds: [role.id],
-			allProjects: true,
-			projectIds: [],
-		},
-		org.id,
-		superActor,
-	);
+	const admin = { id: "super-admin" };
 
 	const projectId = randomUUID();
 	await db.query(

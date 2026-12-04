@@ -122,23 +122,15 @@ export const applicationPermissions = [
 	{
 		key: "page.settings",
 		kind: "page",
-		group: "系统管理",
-		label: "平台设置",
+		group: "系统与接入",
+		label: "密钥与模型",
 		navigationKey: "settings",
 		iconKey: "settings",
 	},
 	{
-		key: "page.members",
-		kind: "page",
-		group: "系统管理",
-		label: "成员管理",
-		navigationKey: "members",
-		iconKey: "users",
-	},
-	{
 		key: "page.audit_logs",
 		kind: "page",
-		group: "系统管理",
+		group: "系统与接入",
 		label: "审计日志",
 		navigationKey: "auditLogs",
 		iconKey: "history",
@@ -146,20 +138,10 @@ export const applicationPermissions = [
 	{
 		key: "page.service_logs",
 		kind: "page",
-		group: "系统管理",
+		group: "系统与接入",
 		label: "运行日志",
 		navigationKey: "serviceLogs",
 		iconKey: "activity",
-	},
-	{
-		key: "page.rbac",
-		kind: "page",
-		group: "系统管理",
-		label: "权限配置",
-		navigationKey: "rbac",
-		iconKey: "lock",
-		systemOnly: true,
-		desktopOnly: true,
 	},
 	{ key: "project.create", kind: "action", group: "客户与建档", label: "新建客户" },
 	{ key: "project.onboard", kind: "action", group: "客户与建档", label: "分析并确认客户建档" },
@@ -186,9 +168,8 @@ export const applicationPermissions = [
 	{ key: "attribution.import", kind: "action", group: "归因", label: "导入业务归因数据" },
 	{ key: "report.generate", kind: "action", group: "报告", label: "生成报告与文档" },
 	{ key: "report.share", kind: "action", group: "报告", label: "创建和撤销报告分享" },
-	{ key: "knowledge.manage", kind: "action", group: "系统管理", label: "维护问题知识库" },
-	{ key: "settings.manage", kind: "action", group: "系统管理", label: "维护模型与平台设置" },
-	{ key: "members.manage", kind: "action", group: "系统管理", label: "新增、停用、恢复及重置成员密码" },
+	{ key: "knowledge.manage", kind: "action", group: "系统与接入", label: "维护问题知识库" },
+	{ key: "settings.manage", kind: "action", group: "系统与接入", label: "维护模型与平台设置" },
 	{ key: "logs.export", kind: "action", group: "日志", label: "导出运行日志" },
 	{ key: "logs.retention", kind: "action", group: "日志", label: "执行日志保留清理" },
 	{ key: "agent_platform.agents.register", kind: "action", group: "多 Agent 平台", label: "注册 Agent" },
@@ -229,14 +210,6 @@ export const applicationPermissions = [
 		group: "多 Agent 平台",
 		label: "配置与触发发布后自动复测验证",
 	},
-	{
-		key: "rbac.manage",
-		kind: "action",
-		group: "系统管理",
-		label: "管理角色与用户授权",
-		systemOnly: true,
-		desktopOnly: true,
-	},
 ] as const;
 
 export type ApplicationPermission = (typeof applicationPermissions)[number]["key"];
@@ -255,12 +228,9 @@ export const legacyRolePermissionPresets = {
 		(permission) =>
 			![
 				"page.settings",
-				"page.members",
 				"page.audit_logs",
 				"page.service_logs",
-				"page.rbac",
 				"settings.manage",
-				"members.manage",
 				"project.archive",
 				"project.delete",
 				"logs.export",
@@ -273,7 +243,6 @@ export const legacyRolePermissionPresets = {
 				"agent_platform.vault.approve",
 				"agent_platform.vault.schema",
 				"agent_platform.comments.manage",
-				"rbac.manage",
 			].includes(permission),
 	),
 	viewer: tenantPermissionKeys.filter((permission) => permission.startsWith("page.")),
@@ -299,7 +268,6 @@ export const actionParentPages: Record<string, string> = {
 	"report.share": "page.report",
 	"knowledge.manage": "page.knowledge",
 	"settings.manage": "page.settings",
-	"members.manage": "page.members",
 	"logs.export": "page.service_logs",
 	"logs.retention": "page.service_logs",
 	"agent_platform.agents.register": "page.agent_platform",
@@ -315,7 +283,6 @@ export const actionParentPages: Record<string, string> = {
 	"agent_platform.browser.manage": "page.agent_platform",
 	"agent_platform.comments.manage": "page.agent_platform",
 	"agent_platform.verify.manage": "page.agent_platform",
-	"rbac.manage": "page.rbac",
 };
 
 export const permissionParentKey = (key: string): string | null => actionParentPages[key] ?? null;

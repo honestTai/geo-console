@@ -1,45 +1,31 @@
-import { hasRequirements } from "@geo/authorization";
-import { legacyRolePermissionPresets, migrateDatabase, openMemoryDatabase } from "@geo/core";
+import { migrateDatabase, openMemoryDatabase } from "@geo/core";
 import { describe, expect, it } from "vitest";
 import { findHttpPolicy } from "./authorization/policies";
-import { getDynamicNavigation } from "./rbac";
 import { createProject, listProjects } from "./service";
 
-describe("organization customer management", () => {
-	it("registers read-only navigation without granting writes or detailed evidence access", async () => {
+describe("single-workspace customer directory & isolation", () => {
+	it("retains project policies while removing multi-tenant, RBAC and member routes", async () => {
 		const db = openMemoryDatabase();
 		try {
 			await migrateDatabase(db);
 			await migrateDatabase(db);
-			const menu = await getDynamicNavigation(db, ["page.customers"], false, false);
-			expect(menu.items).toEqual([
-				expect.objectContaining({ navigation_key: "customers", label: "客户管理", group_label: "系统管理" }),
-			]);
-			const list = await findHttpPolicy(db, "GET", "/api/projects");
-			expect(list && hasRequirements(["page.customers"], list.policy)).toBe(true);
+			expect(await findHttpPolicy(db, "GET", "/api/projects")).not.toBeNull();
+			expect(await findHttpPolicy(db, "POST", "/api/projects")).not.toBeNull();
+			expect(await findHttpPolicy(db, "GET", "/api/mcp/info")).not.toBeNull();
 			for (const [method, path] of [
-				["POST", "/api/projects"],
-				["PUT", "/api/projects/p"],
-				["GET", "/api/projects/p"],
-				["POST", "/api/projects/p/batches"],
+				["GET", "/api/organizations"],
+				["GET", "/api/rbac/roles"],
+				["GET", "/api/rbac/catalog"],
+				["GET", "/api/users"],
 			]) {
-				const policy = await findHttpPolicy(db, method, path);
-				expect(policy && hasRequirements(["page.customers"], policy.policy)).toBe(false);
+				expect(await findHttpPolicy(db, method, path)).toBeNull();
 			}
-			expect(legacyRolePermissionPresets.viewer).toContain("page.customers");
-			expect(legacyRolePermissionPresets.viewer).not.toContain("project.create");
-			expect(legacyRolePermissionPresets.viewer).not.toContain("project.onboard");
-			const missing = (
-				await db.query(
-					"SELECT 1 FROM role_permissions r WHERE r.permission_key='page.overview' AND NOT EXISTS(SELECT 1 FROM role_permissions c WHERE c.role_id=r.role_id AND c.permission_key='page.customers')",
-				)
-			).rows;
-			expect(missing).toHaveLength(0);
 		} finally {
 			await db.close();
 		}
 	}, 20000);
-	it("lists only the current organization and member scope, including optional website and edit fields", async () => {
+
+	it("lists only the current workspace and isolates projects by scope and search", async () => {
 		const db = openMemoryDatabase();
 		try {
 			await migrateDatabase(db);

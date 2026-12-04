@@ -1,71 +1,69 @@
-import type { ReactNode } from "react";
-import { hasPermission } from "../access";
-import { AuditLogs, KnowledgeBase, Members, RbacManagement, ServiceLogs, Settings } from "../lazy-views";
-import type { UserIdentity, View, WorkspaceSpace } from "../types";
-import { systemManagementViews } from "../types";
-import { systemViewGroup } from "../ui/workspace-views";
+import { McpConnect, Settings } from "../lazy-views";
+import type { Project, UserIdentity, View, WorkspaceSpace } from "../types";
+import { systemDashboardNav } from "../ui/workspace-views";
+import { ApprovalsHub, type ApprovalsHubTab, LogsHub, type LogsHubTab } from "./DashboardHubs";
 import { AccountControl } from "./Login";
-import { AppShell, type ShellNavigationItem, type SpaceSwitcherItem } from "./Shell";
+import { AppShell, type SpaceSwitcherItem } from "./Shell";
 import "./Management.css";
 
 /**
- * 系统管理空间：单工作区开源管理后台（客户管理、问题知识库、平台设置、成员管理、权限配置、审计日志、运行日志）。
- * 无多租户配置，数据隔离严格按客户项目维度执行。
+ * 系统与接入空间：审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志。
+ * 已移除 RBAC 权限管理与多成员管理，仅保留单管理员工作区与客户级数据隔离。
  */
 export function ManagementWorkspace({
 	view,
 	user,
-	navigation,
 	spaces,
 	activeSpace,
 	onSelectSpace,
 	onBack,
 	onSelectView,
 	onLogout,
-	customerContent,
+	approvalsTab,
+	onApprovalsTabChange,
+	logsTab,
+	onLogsTabChange,
+	project,
 }: {
 	view: View;
 	user: UserIdentity;
-	navigation: ShellNavigationItem<View>[];
 	spaces: SpaceSwitcherItem[];
 	activeSpace: WorkspaceSpace;
 	onSelectSpace(space: WorkspaceSpace): void;
 	onBack(): void;
 	onSelectView(view: View): void;
 	onLogout(): Promise<void>;
-	customerContent: ReactNode;
+	approvalsTab: ApprovalsHubTab;
+	onApprovalsTabChange(tab: ApprovalsHubTab): void;
+	logsTab: LogsHubTab;
+	onLogsTabChange(tab: LogsHubTab): void;
+	project?: Project | null;
 }) {
-	const available = navigation
-		.filter((item) => systemManagementViews.includes(item.id))
-		.map((item) => ({
-			...item,
-			group: systemViewGroup[item.id] ?? "系统管理",
-		}));
+	const activeView: View = systemDashboardNav.some((item) => item.id === view) ? view : "approvals";
 	return (
 		<AppShell
 			project={null}
-			view={view}
-			navigation={available}
+			view={activeView}
+			navigation={systemDashboardNav}
 			spaces={spaces}
 			activeSpace={activeSpace}
 			onSelectSpace={onSelectSpace}
 			error={null}
-			title="系统管理"
-			subtitle="客户、成员、角色与平台配置（按客户项目隔离）"
-			switchLabel="返回客户列表"
+			title="系统与接入"
+			subtitle="门禁审批、本地 MCP 接入、平台密钥与运维日志"
+			switchLabel="返回客户大厅"
 			account={<AccountControl user={user} onLogout={onLogout} />}
 			onSwitchProject={onBack}
 			onSelectView={onSelectView}
 		>
-			{view === "customers" && customerContent}
-			{view === "knowledge" && (
-				<KnowledgeBase initialIndustry={null} canWrite={hasPermission(user, "knowledge.manage")} />
+			{activeView === "approvals" && (
+				<ApprovalsHub tab={approvalsTab} onTabChange={onApprovalsTabChange} project={project} />
 			)}
-			{view === "settings" && <Settings />}
-			{view === "members" && <Members localBypass={user.localBypass} />}
-			{view === "auditLogs" && <AuditLogs />}
-			{view === "serviceLogs" && <ServiceLogs />}
-			{view === "rbac" && <RbacManagement user={user} onOpenMembers={() => onSelectView("members")} />}
+			{activeView === "mcp" && (
+				<McpConnect onOpenApprovals={() => onSelectView("approvals")} onOpenSettings={() => onSelectView("settings")} />
+			)}
+			{activeView === "settings" && <Settings />}
+			{activeView === "logs" && <LogsHub tab={logsTab} onTabChange={onLogsTabChange} />}
 		</AppShell>
 	);
 }

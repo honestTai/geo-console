@@ -4,9 +4,9 @@ import type { ServerResponse } from "node:http";
 import type { AgentMessage, AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { type Database, type DesktopAgentTrigger, readEncryptedCredential } from "@geo/core";
 import { z } from "zod";
+import { AccessDeniedError } from "./authorization";
 import { authorizeWorkbench } from "./authorization/execution";
 import { getHRouterConfig } from "./hrouter";
-import { AccessDeniedError } from "./rbac";
 import { parseJsonColumn, sha256, stableJson } from "./utils";
 import { WEB_SEARCH_LIMITS } from "./web-search";
 import {

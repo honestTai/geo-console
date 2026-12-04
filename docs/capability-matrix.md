@@ -1,5 +1,7 @@
 # 云端 GEO 能力矩阵
 
+单管理员 + 本地全链路 MCP + 只读 Dashboard（2026-12-04，迁移 `0038_single_admin_dashboard_mcp.sql`）：移除重型 RBAC 角色/权限管理与多成员管理，改为单工作区管理员（本机免登 / 远端单口令或 `GEO_API_TOKEN`）+ 客户项目 `project_id` 严格隔离。新增独立本地 stdio MCP Server（`apps/mcp-server`，39 个工具 + 内置 `SKILL.md` + `geo://guide/workflow` 资源），覆盖系统设置、客户建档/范围、采集监测、官网审计、诊断整改、知识库/Vault、文章发布、报告归因与 P4–P6 扩展；MCP 刻意不提供自批工具。Web/桌面端收敛为 2 空间 10 视图的极致只读 Dashboard（客户看板 6 视图 + 审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志），仅保留数据观测、证据报告查阅、人工审批门禁与平台密钥配置。
+
 多 Agent 协作总控、受控网关、结构化知识库 Vault 与浏览器采样/评论/自动验证闭环（P1–P6）：机构级“Agent 总控台”提供 Agent 准入与业务门禁审批、不可变人工裁决记录、总控 Mission 指令与计划人工确认、Obsidian 式三层知识库 Vault（`raw` 只追加原始层、`wiki` 维护层、`schema` 人工约定层；支持双链图谱、中英文 GIN 全文检索、三档风险裁定、一键回滚及引用失效联动）、独立口径浏览器采样看板（`geo.browser-capture.v1`，由 `capture.browser` Agent 经 MCP 配置本机回环浏览器、上报运行健康度并提交证据，遇验证码如实停机，绝不混入正式 API 指标）、读者评论闭环看板（`reply.comment` Agent 经 MCP 配置评论源并起草附带已批公开知识引用的草稿，敏感评论转人工，人工门禁批准并登记回执后自动向 Vault 沉淀 `answered_question`）及发布后自动复测验证看板（发布回执人工复核触发 `publication.verified` 事件，校验客户官网域名后严格复用基线完整 `config` 发起 `retest` 并展示非因果配对区间）。`@geo/runner` 支持标准 ACP stdio、`cli-exec`、内置 CLI、T2 沙箱、本机回环 CDP 探针及 `0444` 只读 Obsidian 镜像同步。详见 `docs/multi-agent-platform-design.md`。
 
 官网支持 20 菜单的模拟 Demo，具备内存新增、编辑、删除、筛选、状态与 JSON 导出。监测/Agent/审计/质检仅模拟状态，不代表真实执行；正式体验账号仍私下申请。平台 logo、HRouter 明确外链与 GitHub 入口齐备。Docker 一键自构建包含完整服务，首次生成随机密钥，不使用预设密码。
@@ -44,9 +46,9 @@
 | 报告工作流 | 一键启动、叙述审批后自动质检、质检审批通过后自动冻结与生成 PDF/Word、失败阶段可续跑；质检未通过时按钮改为“重新生成叙述”；PDF/Word 前台等待两分钟后转为后台提示并继续轮询，不报成失败 | 两次人工审批不自动绕过；同一叙述版本幂等冻结；不对同一份被 blocked 的叙述反复质检 |
 | 归因 | GA4、GSC、表单、电话和业务台账 CSV 去重导入 | 并列展示，不自动声称因果 |
 | 平台设置 | 五平台真实 Logo 导航、单平台配置、连接测试、各平台与 HRouter 模型下拉（从平台读取）、HRouter Agent 思考强度、“测试联网搜索”验证当前 GPT 模型经 HRouter 是否透传 `web_search`（结果按模型记住并列出）；平台设置导出/导入 JSON | 密钥不回显也不随配置导出，目标机构缺密钥的平台按停用导入；API 口径不冒充 App；HRouter 模型限定 GPT 系列 |
-| 动态 RBAC 与客户隔离 | 数据库驱动页面/API 资源目录、自定义角色、用户多角色、全部/指定客户项目隔离、唯一系统超管与授权引擎诊断（单工作区开源模式，已移除多租户与机构授权上限配置） | 未登记 API（含已移除 `/api/organizations*`）默认拒绝；客户访问范围与功能权限双重校验 |
-| 列表分页 | 客户、角色、用户、知识库、审计、运行日志、Agent、告警、报告、分享、归因与证据列表统一用同一分页条，默认每页 20；运行日志页码分页由日志服务返回总数 | 不在单页累积全部运行数据；报告冻结正文保持完整 |
-| 工作台界面 | 顶栏三空间切换器（客户工作台 / Agent 协作 / 系统管理）、客户大厅首次使用 3 步指引、项目内 4 组 12 项专注侧栏、Agent 协作 3 组 9 项侧栏驱动（告别 9-Tab 拥挤）与 Runner 一键接入命令；蓝色主操作、白色侧栏、浅灰工作区 | 由现有 React/antd 独立实现；状态用语义色、缺失指标不记零；建档轮询不覆盖服务端未变化的本地编辑 |
+| 单管理员鉴权与客户隔离 | 移除多租户、自定义角色 RBAC 与多成员管理；本机单管理员免登，远端单口令登录或 `GEO_API_TOKEN` Bearer 令牌直连 MCP；所有业务数据、证据与文件下载仍严格按客户 `project_id` 隔离，保留封档只读与逻辑删除保护 | 未登记 API（含已移除 `/api/organizations*`、`/api/rbac/*`、`/api/users*`）默认拒绝；历史非管理员行自动停用 |
+| 本地全链路 stdio MCP | `apps/mcp-server`（`@geo/mcp-server`）提供 39 个标准 MCP 2025-03-26 工具与 `SKILL.md` 指南，支持 Claude Code / Cursor / Codex / Antigravity 通过 `corepack pnpm geo mcp-config` 一键挂载 | MCP 刻意不暴露自批高风险门禁/草稿/对外回复的工具；所有高风险审批留在 Dashboard「审批中心」 |
+| 极致只读 Dashboard | 2 空间 10 视图（客户看板 6 视图 + 审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志），默认隐藏全部创建/配置重表单，支持 840px–1440px+ 桌面端多断点自适应 | 界面只读看数、查证据/报告、做人工审批与填密钥，不内置示例客户或虚构指标 |
 | 桌面客户端 | 面向全部用户的 Tauri 2 客户端、内置 Web 构建与本地 pi-agent-core、Tauri Channel 模型流、浏览器同步调试、应用内检查更新、签名更新包 | 不保存 HRouter Key/数据库/证据文件；桌面专用请求同时校验客户端头与 User-Agent；更新私钥不进仓库 |
 | 运行日志 | 独立 Log Service、结构化批量采集、Trace ID、租户筛选、分页、CSV、自动刷新、90 天默认保留和手动清理 | 双重脱敏；不可保存回答/网页/raw；清理不触碰业务审计或证据 |
 | 部署 | 根路径官网、`/app/` 同步工作台、Tauri 桌面客户端、API、Log Service、Capture/Semantic/Agent/Report Worker、PostgreSQL、S3兼容存储、Caddy | PGlite 仅开发测试；日志服务只在内网 3020 |

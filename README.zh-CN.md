@@ -13,7 +13,7 @@
 [![Node](https://img.shields.io/badge/Node.js-24-339933?style=flat-square)](#本地源码开发)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square)](#本地源码开发)
 [![搜索供应商](https://img.shields.io/badge/%E6%90%9C%E7%B4%A2%E4%BE%9B%E5%BA%94%E5%95%86-5-orange?style=flat-square)](docs/search-provider-adapters.md)
-[![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-27%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
+[![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-23%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
 [![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E8%87%AA%E8%A1%8C%E9%83%A8%E7%BD%B2-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
 **[快速开始](#-快速开始) · [核心能力](#-核心能力) · [多 Agent 平台](#-多-agent-协作平台) · [开发文档](#-开发文档)**
@@ -53,31 +53,34 @@ flowchart LR
 
 ## 🖼️ 界面预览
 
-| AI 工作台 | Agent 总控台 |
+| 本地 MCP 接入中心 | 审批中心 |
 | :--- | :--- |
-| ![AI 工作台](landing/help/assets/current/workbench.jpg) | ![Agent 总控台](landing/help/assets/current/agent-platform.jpg) |
-| **结构化知识库 Vault** | **整改中心** |
-| ![结构化知识库 Vault](landing/help/assets/current/agent-vault.jpg) | ![整改中心](landing/help/assets/current/remediation.jpg) |
+| ![本地 MCP 接入中心](landing/help/assets/current/mcp-connect.jpg) | ![审批中心](landing/help/assets/current/agent-platform.jpg) |
+| **结构化知识库 Vault** | **客户看板大厅** |
+| ![结构化知识库 Vault](landing/help/assets/current/agent-vault.jpg) | ![客户看板大厅](landing/help/assets/current/customers.jpg) |
 
-图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 26 章页面说明见[图文操作手册](docs/user-guide.md)。
+图片来自 2026-12-04 实际系统界面，业务数据已脱敏，空状态如实保留，不构成客户效果证明。完整 23 章页面说明见[图文操作手册](docs/user-guide.md)。
 
 ## 🧩 核心能力
 
 | 能力 | 工作方式 |
 | :--- | :--- |
-| 客户与问题研究 | 管理客户、竞品（支持后台自动联网核实）、品牌别名和问题候选，成员确认正式监测范围 |
+| 本地全链路 MCP（`@geo/mcp-server`） | 提供 39 个标准 MCP 2025-03-26 stdio 工具与内置 `SKILL.md`（`corepack pnpm geo mcp-config` 一键导出配置），供 Claude Code / Cursor / Codex / Antigravity 直接完成建档、范围确认、采集、审计、诊断、知识库、文章发布、报告与 P4–P6 扩展；刻意不暴露高风险自批工具 |
+| 极致只读 Dashboard | 顶栏收敛为「客户看板（6 视图）」与「系统与接入（审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志）」2 空间 10 视图，支持 840px–1440px+ 桌面端多断点自适应，聚焦看数、查证据/报告、人工审批与填密钥 |
+| 单管理员鉴权与客户隔离 | 彻底移除多租户与重型 RBAC/成员管理：本机零配置单管理员免登，远端单口令或 `GEO_API_TOKEN` 鉴权，全部数据与证据文件严格按客户 `project_id` 隔离并保留封档只读/逻辑删除保护 |
 | 多平台 V2 采样 | DeepSeek、Kimi、豆包火山方舟、通义千问 DashScope、元宝搜索源 + 混元合成，原子冻结 V2 契约 |
 | 证据与语义指标 | 回答原文只追加留档，区分浏览来源与最终引用（`isCitation=true`），支持语义人工审核与按需全文解读 |
 | 官网审计与整改 | 保留网页源文件、受控截图和审计报告，强制执行技术审计重跑与客户官网抓取双轨验收 |
-| AI 工作台与桌面端 | 自然语言组织全流程，Tauri 桌面端 WebView 本地运行 `pi-agent-core` 流式交互，工具经服务端受控 RPC 鉴权 |
-| 内容运营与发布 | 客户知识不可变修订、自适应文章版本、独立内容审核与质量门禁、人工发布工单与回执复核 |
-| 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault、独立浏览器采样、评论回复闭环与发布后自动复测 |
-| 复测与报告交付 | 逐字段复用完整基线配置，冻结报告快照并导出在线报告、中文 PDF、Word 与业务归因对照 |
-| 团队协作与 RBAC V2 | 单工作区开源模式，数据库驱动统一授权内核，支持自定义角色、按客户项目隔离访问范围、业务审计与独立结构化运行日志 |
+| 内容运营与复测报告 | 客户知识不可变修订、自适应文章版本、独立内容审核与质量门禁、人工发布回执、逐字段同配置复测与冻结报告快照（HTML / 中文 PDF / Word / CSV / 归因） |
+| 多 Agent 协作平台（P1–P6） | 可插拔 CLI Agent（ACP / `cli-exec` / 内置 CLI）、本地 Runner 与 T2 隔离、总控 Mission 计划确认、Obsidian 式三层知识库 Vault、独立浏览器采样（`geo.browser-capture.v1`）、评论回复闭环与发布后自动复测 |
 
 元宝渠道采用“元宝搜索源 + 混元合成”。同配置复测减少条件差异，但不能单独证明整改的因果效果。
 
-## 🤖 多 Agent 协作平台
+## 🤖 本地 MCP 与多 Agent 协作平台
+
+ZZ Geo 采用 **「本地 Agent + MCP 驱动、界面极简只读 Dashboard + 人工审批」** 架构（迁移 `0032`–`0038`）：
+
+- **开箱即用的本地 stdio MCP（`apps/mcp-server`）**：在仓库根目录运行 `corepack pnpm geo mcp-config` 即可复制标准 JSON 挂载到 Claude Code / Cursor / Codex / Antigravity，零配置直连本机 `127.0.0.1:3010`（远端支持 `GEO_API_TOKEN` 或管理员口令），同时将所有高风险审批权牢牢留在 Dashboard「审批中心」。
 
 ZZ Geo 已完整实现与现有 RBAC V2、客户项目隔离、证据不可变边界和人工审批门禁深度融合的多 Agent 协作平台（P0–P6），并提供「客户工作台 / Agent 协作 / 系统管理」顶栏三空间清爽导航：
 

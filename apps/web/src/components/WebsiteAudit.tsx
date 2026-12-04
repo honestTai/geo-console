@@ -8,7 +8,6 @@ import type { AuditCheck, Project, WebsiteAuditRecord } from "../types";
 import { MetricLabel } from "../ui/MetricLabel";
 import { date, Empty, IdChip, SectionTitle } from "../ui/primitives";
 import { Page } from "./Page";
-import { ProjectProfileEditor } from "./ProjectProfileEditor";
 import "./WebsiteAudit.css";
 
 const verdictLabels: Record<string, string> = {
@@ -56,7 +55,6 @@ export function WebsiteAudit({ project, refresh }: { project: Project; refresh()
 	const [error, setError] = useState<string | null>(null);
 	const [selectedAudit, setSelectedAudit] = useState<string | null>(null);
 	const [detail, setDetail] = useState<AuditCheck | "all" | null>(null);
-	const [editing, setEditing] = useState(false);
 	const audit = project.websiteAudits?.find((item) => item.id === selectedAudit) ?? project.websiteAudits?.[0];
 	const sortedChecks = useMemo(
 		() => (audit ? [...audit.result.checks].sort((a, b) => checkStatusRank[a.status] - checkStatusRank[b.status]) : []),
@@ -84,10 +82,12 @@ export function WebsiteAudit({ project, refresh }: { project: Project; refresh()
 				title="该客户暂未填写官网"
 				description="未填写官网仍可开展 AI 监测。"
 			>
-				<Alert showIcon type="info" title="暂无官网可供检查" description="补充官网后可运行审计。" />
-				<Button permission="project.onboard" onClick={() => setEditing(true)}>
-					补充官网
-				</Button>
+				<Alert
+					showIcon
+					type="info"
+					title="暂无官网可供检查"
+					description="请通过本地 Agent 调用 MCP 工具 geo_update_project_profile 补充官网地址并执行 geo_run_website_audit。"
+				/>
 				{audit && (
 					<>
 						<p>此前官网的审计记录</p>
@@ -103,7 +103,6 @@ export function WebsiteAudit({ project, refresh }: { project: Project; refresh()
 						<AuditEvidenceDrawer audit={audit} detail={detail} onClose={() => setDetail(null)} />
 					</>
 				)}
-				{editing && <ProjectProfileEditor project={project} refresh={refresh} onClose={() => setEditing(false)} />}
 			</Page>
 		);
 	if (!audit)

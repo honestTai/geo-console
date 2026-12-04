@@ -29,7 +29,7 @@ description: Develop or review GEO Console application code, including the Web/A
 - 指标仅使用 V2 MetricSnapshot：原子语义必须经原文与品牌白名单校验，先问题等权再达标平台等权。采集/解析/问题覆盖独立，正式漂移必须有共同问题配对区间；禁止 V1 首次提及排名回退，未知费用保持 `null`。实现细节见 `references/domain-contracts.md` 与 `docs/visibility-measurement-v2.md`。
 - 完整回答辅助解读独立于正式指标：只追加 `answer_analysis` 运行/尝试，按需收费，全文片段与品牌归属校验，不能把辅助情感/理由写回正式排名。Python 仅离线评测，不给业务 Agent 任意代码执行能力；见 `docs/answer-analysis.md`。
 - 授权扩展统一使用 `packages/authorization` 和 Worker `authorization/`；单 SQL 主体、credential_version 会话、显式异步执行者及逐工具策略不得绕过，细节见 `docs/rbac-v2.md`。
-- 开源版采用单工作区 + 客户项目隔离（迁移 `0037` 已移除多租户管理页面、`/api/organizations*` 路由与机构授权上限）；成员管理必须在服务端事务内限制可授予角色/客户范围，不能以 `members.manage` 间接提升权限；默认角色用稳定 `system_key`。账号生命周期与前端状态规则见 domain-contracts/frontend。
+- 开源版采用单工作区单管理员 + 客户项目隔离 + 本地 MCP 优先架构（迁移 `0037` 移除多租户，迁移 `0038` 移除 RBAC/成员管理并补充 P4–P5 直连与 `/api/mcp/info`）；所有资源与证据继续由 `authorization/resources.ts` 与数据库触发器按 `project_id` 严格隔离，前端通过 `DashboardModeContext` 收敛为极致只读 Dashboard（仅保留看数、查证据/报告、人工审批与密钥配置），创建/配置/采集均由本地 Agent 调用 `apps/mcp-server` 完成。
 - HRouter Agent 只能读取当前项目的领域数据并提交待审批结构化草稿。不得增加 Bash、任意文件、任意 SQL 或开放 HTTP；审批时重新校验证据、Prompt、任务和项目归属。
 - 网站抓取必须继续阻止私网、Loopback、非 HTTP(S) 和重定向后的内网目标。抓取失败表示证据不足，不能推断页面没有内容。
 - 官网为选填；后补资料不改冻结批次。额度耗尽只收尾本批次该平台未执行任务，不改已有证据。官网审计源文件/截图/报告必须追加、可按项目授权打开；人工与 Agent 使用同一受控管线，不开放任意浏览器/HTTP 工具。详细预算和发布边界见 `docs/website-audit-and-capture-recovery.md`。

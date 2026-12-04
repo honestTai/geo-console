@@ -34,11 +34,9 @@ import {
 	listPlatformVaultNotes,
 	reviewPlatformVaultNote,
 } from "./agent-platform-vault";
-import { createUser } from "./auth";
 import { AccessDeniedError, authorizeRequest, findPolicy, loadPrincipal } from "./authorization";
 import { changeProjectLifecycle } from "./project-lifecycle";
 import { sweepTerminalLeases } from "./queue-recovery";
-import { createRole, getDynamicNavigation } from "./rbac";
 import { createProject } from "./service";
 
 const page = { page: 1, pageSize: 20, offset: 0, search: null };
@@ -48,10 +46,10 @@ async function setupTenants() {
 	await migrateDatabase(db);
 	await db.query(
 		`INSERT INTO users (id,organization_id,email,display_name,role,is_super_admin,password_hash)
-		 VALUES ('super-admin','default','super@example.com','系统超管','admin',true,'hash')`,
+		 VALUES ('super-admin','default','super@example.com','工作区管理员','admin',true,'hash')`,
 	);
-	const superActor = { id: "super-admin", isSuperAdmin: true, localBypass: false } as const;
 	const orgA = { id: "default" };
+	const adminA = { id: "super-admin" };
 
 	const projectA1 = await createProject(
 		db,
@@ -64,111 +62,27 @@ async function setupTenants() {
 		orgA.id,
 	);
 
-	const viewerRole = await createRole(db, orgA.id, {
-		name: "总控只读",
-		permissionKeys: ["page.agent_platform"],
-	});
-	const operatorRole = await createRole(db, orgA.id, {
-		name: "平台管理员",
-		permissionKeys: [
-			"page.agent_platform",
-			"agent_platform.agents.register",
-			"agent_platform.agents.approve",
-			"agent_platform.runners.manage",
-			"agent_platform.rules.manage",
-			"agent_platform.events.ingest",
-			"agent_platform.missions.manage",
-			"agent_platform.gates.decide",
-			"agent_platform.vault.manage",
-			"agent_platform.vault.approve",
-			"agent_platform.vault.schema",
-			"page.customers",
-			"project.archive",
-		],
-	});
-	const scopedRole = await createRole(db, orgA.id, {
-		name: "客户甲一专员",
-		permissionKeys: ["page.agent_platform", "agent_platform.rules.manage", "agent_platform.events.ingest"],
-	});
-
-	const viewer = await createUser(
-		db,
-		{
-			email: "viewer@a.example",
-			displayName: "只读成员",
-			password: "strong-password-1234",
-			roleIds: [viewerRole.id],
-			allProjects: true,
-			projectIds: [],
-		},
-		orgA.id,
-		superActor,
-	);
-	const adminA = await createUser(
-		db,
-		{
-			email: "admin@a.example",
-			displayName: "甲管理员",
-			password: "strong-password-1234",
-			roleIds: [operatorRole.id],
-			allProjects: true,
-			projectIds: [],
-		},
-		orgA.id,
-		superActor,
-	);
-	const scopedUser = await createUser(
-		db,
-		{
-			email: "scoped@a.example",
-			displayName: "受限客户专员",
-			password: "strong-password-1234",
-			roleIds: [scopedRole.id],
-			allProjects: false,
-			projectIds: [projectA1.id],
-		},
-		orgA.id,
-		superActor,
-	);
-
-	return { db, orgA, projectA1, projectA2, viewer, adminA, scopedUser };
+	return { db, orgA, projectA1, projectA2, adminA };
 }
 
 describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
-	it("未登记路由与未授权动作默认拒绝 403，且新权限不自动授予既有机构", async () => {
-		const { db, orgA, viewer } = await setupTenants();
+	it("未登记路由与停用/未认证身份默认拒绝 403", async () => {
+		const { db, orgA, adminA } = await setupTenants();
 		try {
-			const defaultNav = await getDynamicNavigation(db, ["page.overview"], false, false);
-			expect(
-				(defaultNav.items as Array<Record<string, unknown>>).some((item) => item.navigation_key === "agentPlatform"),
-			).toBe(false);
-			const grantedNav = await getDynamicNavigation(db, ["page.agent_platform"], false, false);
-			expect(grantedNav.items).toEqual([
-				expect.objectContaining({ navigation_key: "agentPlatform", label: "Agent 总控台", group_label: "Agent 协作" }),
-			]);
-
-			const viewerPrincipal = (await loadPrincipal(db, { userId: viewer.id, organizationId: orgA.id }))!;
-			await authorizeRequest(db, viewerPrincipal, "GET", "/api/agent-platform/overview");
-			await authorizeRequest(db, viewerPrincipal, "GET", "/api/agent-platform/agents");
-			await authorizeRequest(db, viewerPrincipal, "GET", "/api/agent-platform/tasks");
-
-			for (const [method, path] of [
-				["POST", "/api/agent-platform/agents"],
-				["PUT", "/api/agent-platform/master-agent"],
-				["POST", "/api/agent-platform/runners"],
-				["POST", "/api/agent-platform/rules"],
-				["POST", "/api/agent-platform/events"],
-				["GET", "/api/agent-platform/unregistered"],
-			] as const) {
-				await expect(authorizeRequest(db, viewerPrincipal, method, path)).rejects.toMatchObject({ status: 403 });
-			}
+			const adminPrincipal = (await loadPrincipal(db, { userId: adminA.id, organizationId: orgA.id }))!;
+			await authorizeRequest(db, adminPrincipal, "GET", "/api/agent-platform/overview");
+			await authorizeRequest(db, adminPrincipal, "GET", "/api/agent-platform/agents");
+			await authorizeRequest(db, adminPrincipal, "GET", "/api/agent-platform/tasks");
+			await expect(
+				authorizeRequest(db, adminPrincipal, "GET", "/api/agent-platform/unregistered"),
+			).rejects.toMatchObject({ status: 403 });
 
 			await expect(
 				registerPlatformAgent(
 					db,
 					orgA.id,
-					{ name: "越权注册", adapter: "builtin", capabilities: ["kb.maintain"], trustTier: "T1" },
-					{ kind: "user", userId: viewer.id },
+					{ name: "未认证注册", adapter: "builtin", capabilities: ["kb.maintain"], trustTier: "T1" },
+					{ kind: "unassigned" },
 				),
 			).rejects.toBeInstanceOf(AccessDeniedError);
 		} finally {
@@ -284,11 +198,10 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 		}
 	}, 20000);
 
-	it("严格执行单工作区内的客户项目范围隔离，且未完结项目任务阻止客户封档", async () => {
-		const { db, orgA, projectA1, projectA2, adminA, scopedUser } = await setupTenants();
+	it("严格执行客户项目过滤隔离与不存在客户拦截，且未完结项目任务阻止客户封档", async () => {
+		const { db, orgA, projectA1, projectA2, adminA } = await setupTenants();
 		try {
 			const actorA = { kind: "user", userId: adminA.id } as const;
-			const actorScoped = { kind: "user", userId: scopedUser.id } as const;
 
 			const agentA = await registerPlatformAgent(
 				db,
@@ -308,10 +221,10 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 				actorA,
 			);
 
-			const evOrg = await ingestPlatformEvent(
+			await ingestPlatformEvent(
 				db,
 				orgA.id,
-				{ source: "webhook", type: "comment.new", summary: "机构级事件", dedupeKey: "ev-org" },
+				{ source: "webhook", type: "comment.new", summary: "工作区级事件", dedupeKey: "ev-org" },
 				actorA,
 			);
 			const evP1 = await ingestPlatformEvent(
@@ -324,7 +237,7 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 					summary: "客户甲一事件",
 					dedupeKey: "ev-p1",
 				},
-				actorScoped,
+				actorA,
 			);
 			const evP2 = await ingestPlatformEvent(
 				db,
@@ -339,27 +252,6 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 				actorA,
 			);
 
-			// Scoped user cannot ingest event or add rule for projectA2 or missing project.
-			await expect(
-				ingestPlatformEvent(
-					db,
-					orgA.id,
-					{ projectId: projectA2.id, source: "webhook", type: "comment.new", dedupeKey: "ev-forbidden" },
-					actorScoped,
-				),
-			).rejects.toMatchObject({ status: 404 });
-			await expect(
-				addPlatformRoutingRule(
-					db,
-					orgA.id,
-					{
-						ruleKey: "forbidden-rule",
-						match: { source: "webhook", types: ["comment.new"], projectId: projectA2.id },
-						target: { capability: "kb.maintain" },
-					},
-					actorScoped,
-				),
-			).rejects.toMatchObject({ status: 404 });
 			await expect(
 				ingestPlatformEvent(
 					db,
@@ -369,25 +261,20 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 				),
 			).rejects.toMatchObject({ status: 404 });
 
-			// Scoped user only sees workspace-wide + projectA1 tasks/events, never projectA2!
-			const scopedTasks = await listPlatformTasks(db, { id: scopedUser.id, organizationId: orgA.id }, page);
-			expect(scopedTasks.total).toBe(2);
-			expect(scopedTasks.items.map((item) => item.id).sort()).toEqual(
-				[evOrg.route.taskIds[0], evP1.route.taskIds[0]].sort(),
-			);
-			const scopedEvents = await listPlatformEvents(db, { id: scopedUser.id, organizationId: orgA.id }, page);
-			expect(scopedEvents.total).toBe(2);
-
-			await expect(
-				getPlatformTask(db, { id: scopedUser.id, organizationId: orgA.id }, evP2.route.taskIds[0]),
-			).rejects.toMatchObject({ status: 404 });
-			const principalScoped = (await loadPrincipal(db, { userId: scopedUser.id, organizationId: orgA.id }))!;
-			await expect(
-				authorizeRequest(db, principalScoped, "GET", `/api/agent-platform/tasks/${evP2.route.taskIds[0]}`),
-			).rejects.toMatchObject({ status: 404 });
+			const p1Tasks = await listPlatformTasks(db, { id: adminA.id, organizationId: orgA.id }, page, {
+				projectId: projectA1.id,
+			});
+			expect(p1Tasks.items.map((item) => item.id)).toEqual([evP1.route.taskIds[0]]);
+			const p2Events = await listPlatformEvents(db, { id: adminA.id, organizationId: orgA.id }, page, {
+				projectId: projectA2.id,
+			});
+			expect(p2Events.total).toBe(1);
+			expect(
+				(await getPlatformTask(db, { id: adminA.id, organizationId: orgA.id }, evP2.route.taskIds[0])).task.id,
+			).toBe(evP2.route.taskIds[0]);
 			expect((await getPlatformAgent(db, orgA.id, String(agentA.id))).agent.id).toBe(agentA.id);
 			expect((await listPlatformAgents(db, orgA.id, page)).total).toBe(1);
-			expect((await listPlatformRoutingRules(db, { id: scopedUser.id, organizationId: orgA.id }, page)).total).toBe(1);
+			expect((await listPlatformRoutingRules(db, { id: adminA.id, organizationId: orgA.id }, page)).total).toBe(1);
 
 			// Pending project task blocks customer archive with 409!
 			await expect(

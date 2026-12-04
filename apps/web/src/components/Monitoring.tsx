@@ -222,7 +222,7 @@ function DriftAlertSection({
 		{
 			title: "操作",
 			render: (_, alert) => (
-				<Button permission="monitor.run" variant="ghost" onClick={() => onAcknowledge(alert)}>
+				<Button permission="agent.approve" variant="ghost" onClick={() => onAcknowledge(alert)}>
 					确认
 				</Button>
 			),

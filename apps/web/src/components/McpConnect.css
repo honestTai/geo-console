@@ -1,0 +1,40 @@
+.mcp-connect-page .mcp-code-card {
+	border-radius: var(--radius);
+	border-color: var(--line);
+	background: var(--surface);
+}
+
+.mcp-connect-page .mcp-code-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+
+.mcp-connect-page .mcp-inline-icon {
+	vertical-align: -2px;
+	margin-right: 4px;
+}
+
+.mcp-connect-page .mcp-code-block {
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: var(--radius-s);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 12.5px;
+	line-height: 1.55;
+	color: var(--ink);
+	overflow-x: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.mcp-connect-page .mcp-tool-list {
+	font-size: 12px;
+	color: var(--ink-2);
+	word-break: break-word;
+}

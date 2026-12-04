@@ -1,6 +1,8 @@
 # 架构与数据边界
 
-单工作区开源模式与三空间 UI（2026-12-04，迁移 `0037_single_workspace_no_multitenant.sql`）：开源版移除多租户管理页面（`OrganizationManagement.tsx`）、多租户接口（`/api/organizations*`）、登录页机构 ID 及“机构授权上限”配置，保留默认单工作区 `'default'` 作为底层兼容锚点，权限严格简化为「启用权限目录 ∩ 多角色权限并集」，数据访问按客户项目范围（`all_projects` / `user_project_access`）隔离。前端升级为「客户工作台 / Agent 协作 / 系统管理」顶栏三空间切换架构：项目内侧栏聚焦 4 组 12 个业务菜单；Agent 协作空间由左侧 3 组 9 项子导航直接驱动（移除原 9-Tab 拥挤布局，并在 Runner 页提供一键复制启动命令）。
+单管理员 + 本地 MCP + 只读 Dashboard 架构（2026-12-04，迁移 `0038_single_admin_dashboard_mcp.sql`）：彻底移除重型 RBAC 角色/权限管理与多成员管理（删除 `rbac.ts`、`member-access.ts`、`authorization/configuration.ts`、`/api/rbac/*`、`/api/users*`、`RbacManagement`、`Members`、`Onboarding`、`Workbench`、`CustomerManagement`、`KnowledgeBase` 等重配置页），收敛为「单工作区管理员（本机免登 / 远端单口令或 `GEO_API_TOKEN`）+ 客户项目 `project_id` 严格隔离」模型。新增独立本地 stdio MCP Server（`apps/mcp-server`，`@geo/mcp-server`，39 个全链路工具 + 内置 `SKILL.md` + `corepack pnpm geo mcp` / `mcp-config`），供 Claude Code / Cursor / Codex / Antigravity 直接完成建档、范围确认、采集、审计、诊断整改、知识库/Vault、文章发布、报告归因与 P4–P6 扩展（并补充 4 条 P4–P5 直连 HTTP 策略及 `/api/mcp/info`）；MCP 刻意不暴露高风险自批工具。Web/桌面端重构为极致只读 Dashboard（`DashboardModeContext`）：顶栏收敛为「客户看板 / 系统与接入」2 空间共 10 视图（客户看板 6 视图：总览看板 / 监测与趋势 / 证据中心 / 官网与诊断 / 知识与内容 / 报告与归因；系统与接入 4 视图：审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志），界面仅保留看数、查证据/报告、人工审批门禁与填写平台密钥。
+
+单工作区开源模式（迁移 `0037_single_workspace_no_multitenant.sql`）：开源版移除多租户管理页面（`OrganizationManagement.tsx`）、多租户接口（`/api/organizations*`）、登录页机构 ID 及“机构授权上限”配置，保留默认单工作区 `'default'` 作为底层兼容锚点。
 
 多 Agent 协作平台（P1–P6 全量闭环，迁移 `0032-0036`）：新增机构级 Agent 注册与不可变版本（`agents/agent_versions/org_agent_settings`）、本地设备令牌（`runners`，仅存 SHA-256）、统一事件收件箱与只追加路由规则（`event_inbox/routing_rules`）、总控指令与只追加计划版本（`missions/mission_versions`，须人工确认才派发子任务）、业务门禁与不可变裁决记录（`agent_gates/decision_records`）、带租约与单任务熔断预算的任务/运行记录（`agent_tasks/agent_task_runs`）、按 `(run_id, tool_call_id)` 幂等的工具调用与草案产出表（`agent_task_tool_calls/agent_task_artifacts`）、Obsidian 式结构化知识库 Vault（`kb_schema_versions/kb_notes/kb_note_revisions/kb_note_reviews/kb_links`）、独立口径本机浏览器采样（`browser_capture_profiles/browser_captures`，`geo.browser-capture.v1`、`consumer_app_equivalent=false`，绝不混入正式 API `experiment_batches/query_captures/metric_snapshots`）、读者评论闭环（`comment_sources/comment_threads/comment_messages/reply_drafts/reply_receipts`）与发布后自动复测验证（`verification_policies/publication_verifications`）。Vault 以服务端 PostgreSQL 为唯一事实源：原始层 `raw` 只追加不可改；维护层 `wiki` 执行父修订防冲突与三档风险裁定（对外事实须人工批准才置 `usable_for_public=true`）；笔记修改/撤回/过期使下游文稿、回复草稿与 `article_quality` 自动标记失效。P4–P6 采用类 `douyin-video-mcp` 的受控 MCP 工具配置与 `dryRun` 预检机制（`agent-platform-mcp-p4p6.ts`、`agent-platform-extensions.ts`）：`capture.browser` 仅限本机回环 CDP/WebBridge、禁传任何 Cookie/密码且遇验证码诚实记录 `captcha_required` 停机；`reply.comment` 同步去重评论、敏感评论自动转人工门禁、对外回复草稿强校验公开有效引用与禁因果承诺，须经人工批准后才可登记回执并自动沉淀 `answered_question` 进 Vault；`publications.ts` 在发布工单人工复核（`verified`）时发出 `publication.verified` 事件，`verify.*` 核验回执属于客户官网域名后通过 `createBatch(kind='retest')` 逐字段复用原基线 `config` 创建复测并同步 `measurement_drift_observations` 非因果配对区间。本地 `@geo/runner` 额外提供本机回环 CDP `/json/version` 无状态探针（`browser-probe.ts`）与 `0444` 只读 Obsidian 镜像（`vault-mirror.ts`）；Web “Agent 总控台”（`AgentPlatform*.tsx`）承载门禁、Mission、Vault 及浏览器采样/读者评论/自动复测轻量化可视面板。设计见 `docs/multi-agent-platform-design.md`。
 
@@ -70,13 +72,10 @@ Tauri 2 桌面客户端是所有用户的正式产品：正式版嵌入 Web 构�
 
 ## 工作台信息架构
 
-- 顶栏提供「客户工作台 / Agent 协作 / 系统管理」三空间切换器，三套空间严格分离侧栏菜单、互不挤压：
-  - **客户工作台**：未选客户时展示客户大厅（含首次使用 3 步引导）；进入客户后左侧仅展示该客户的 4 组 12 个业务视图（概览与助手 / 监测与诊断 / 内容与知识 / 发布与交付）。
-  - **Agent 协作**：左侧直接展开 3 组 9 项子导航（审批与总控 / 知识与业务闭环 / 执行与运维），替代原 9-Tab 顶部栏，支持按当前客户或全部客户视角查看。
-  - **系统管理**：单工作区管理后台，左侧展示 2 组 7 项菜单（资源与配置：客户管理/问题知识库/平台设置；成员与安全：成员管理/权限配置/审计日志/运行日志），彻底移除多租户管理页面。
-- 菜单名称、顺序和可见性由服务端动态导航目录返回；用户未获授权的页面与空间不会渲染，对应 API 同时返回 403。
-- 行业问题知识库按行业维护，新客户建档时自动复用同业问题；客户核实资料在客户工作台「客户知识资产」维护，三层 Markdown 知识库在「Agent 协作 → 知识库 Vault」维护，三者提供清晰跨页跳转。
-- 系统超管在「系统管理 → 权限配置」维护角色权限、成员客户范围与授权引擎策略，无多租户管理或机构授权上限配置。
+- 顶栏提供「客户看板 / 系统与接入」2 空间切换器与实时待审批徽标，全站由 `DashboardModeContext` 保障极致只读看数与人工审批边界：
+  - **客户看板**：未选客户时展示客户大厅（附 3 步 MCP 接入指引，无新建表单）；进入客户后左侧固定 2 组 6 视图（可见性观测：总览看板 / 监测与趋势 / 证据中心；审计与交付：官网与诊断 / 知识与内容 / 报告与归因），所有创建与配置均通过本地 Agent 调用 `apps/mcp-server` 完成。
+  - **系统与接入**：左侧固定 2 组 4 视图（审批与接入：审批中心 / MCP 接入；密钥与运维：密钥与模型 / 运行与审计日志），彻底移除 RBAC 权限配置、成员管理与多租户页面。
+- 业务 API 仍由 `authorization_policies` 与 `authorization/resources.ts` 执行未登记路由默认拒绝、客户 `project_id` 归属校验与封档/逻辑删除写保护，单管理员及 `GEO_API_TOKEN` Bearer 令牌可完整调用全部 MCP 工具。
 - 所有运营列表使用有界服务端分页或游标分页；报告正文和固定 Provider 目录不是无限列表。
 - 工作台前端按视图拆分：`App.tsx` 只做认证/项目/视图装配，`components/` 一视图一文件，共享类型、权限门控、分页与反馈原件分别收敛在 `types.ts`、`access.tsx`、`ui/primitives.tsx`、`hooks/`。UI 使用 antd 6、蓝色主操作、白色侧栏和 zh-CN locale；状态保留语义色，内容区次级分组用小节平铺。规则见 `references/frontend.md`(geo-development skill)。
 - 登录页、客户列表和工作台顶栏提供帮助入口，在新标签打开公开 `/help/`。帮助中心按所有已实现页面维护逐按钮说明、禁用条件、证据/审批边界和排障；公开截图必须先替换客户、域名、邮箱、输入值和长 ID，不得携带线上凭据或客户内容。

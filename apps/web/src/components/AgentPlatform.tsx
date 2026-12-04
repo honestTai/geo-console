@@ -872,6 +872,7 @@ function AgentsAndRunnersTab({
 	onChanged(): Promise<void>;
 }) {
 	const { message } = App.useApp();
+	const navigation = useWorkspaceNavigation();
 	const canApprove = usePermission("agent_platform.agents.approve");
 	const canManageRunners = usePermission("agent_platform.runners.manage");
 
@@ -1809,9 +1810,9 @@ function AgentPlatformSectionLinks({
 					variant="secondary"
 					size="small"
 					icon={<IconBook2 size={14} />}
-					onClick={() => navigation.openSystemView("knowledge")}
+					onClick={() => navigation.openSystemView("mcp")}
 				>
-					查看行业问题库
+					MCP 接入指引
 				</Button>
 			)}
 			{activeTab === "vault" && project && (
@@ -1881,6 +1882,7 @@ export function AgentPlatform({
 	onSectionChange?(next: AgentPlatformTabKey): void;
 	initialVerificationData?: VerificationStatusView | null;
 }) {
+	const navigation = useWorkspaceNavigation();
 	const canApprove = usePermission("agent_platform.agents.approve");
 	const canDecideGate = usePermission("agent_platform.gates.decide");
 	const canViewKnowledge = usePermission("page.knowledge");
@@ -1973,14 +1975,14 @@ export function AgentPlatform({
 			{showColdStartHint && (
 				<div className="ap-quickstart-banner">
 					<div>
-						<strong>首次启用多 Agent 协作？3 步完成接入</strong>
+						<strong>还没有本地 Agent 待审批事项？先挂载本地 MCP</strong>
 						<p>
-							① 前往「Agent 与本地 Runner」注册外部 CLI Agent → ② 回到本页人工批准接入 → ③ 生成 Runner
-							令牌并在本机终端启动长轮询服务。
+							① 前往「MCP 接入」复制客户端配置至 Claude Code / Cursor / Antigravity → ② 让 Agent 创建客户并执行任务 → ③
+							所有高风险门禁、对外评论与公开知识修订都会自动汇总到本页等待你人工批准。
 						</p>
 					</div>
-					<Button size="small" onClick={() => selectTab("agents")}>
-						前往注册 Agent 与 Runner
+					<Button size="small" onClick={() => navigation.openSystemView("mcp")}>
+						前往 MCP 接入
 					</Button>
 				</div>
 			)}

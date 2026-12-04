@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ExecutionActor, Principal } from "@geo/authorization";
 import {
 	BROWSER_CAPTURE_CONTRACT,
+	type BrowserCaptureFailureCode,
 	computeRetestPairedSummary,
 	configureBrowserCaptureProfile,
 	configureCommentSource,
@@ -11,8 +12,12 @@ import {
 	getBrowserCaptureStatus,
 	getCommentSourcesStatus,
 	getVerificationStatus,
+	ingestCommentMessage,
 	NON_CAUSAL_VERIFICATION_DISCLOSURE,
+	recordBrowserCapture,
 	recordCommentReplyReceipt,
+	refreshBrowserCaptureRuntime,
+	submitCommentReplyDraft,
 	verifyPublishedUrlMatchesDomain,
 } from "@geo/core";
 import { z } from "zod";
@@ -31,6 +36,63 @@ const browserProfileInputSchema = z.strictObject({
 	rateLimitPerMinute: z.int().min(1).max(60).default(6),
 	dailyCap: z.int().min(1).max(5000).default(200),
 	enabled: z.boolean().default(true),
+});
+
+const browserRuntimeInputSchema = z.strictObject({
+	runtimeStatus: z.enum(["ready", "degraded", "offline"]),
+	diagnostics: z.record(z.string(), z.unknown()).default({}),
+});
+
+const browserCaptureSubmitSchema = z.strictObject({
+	projectId: z.string().trim().min(1).max(120).nullable().optional(),
+	profileId: z.string().trim().min(1).max(120).nullable().optional(),
+	platform: z.string().trim().min(1).max(80),
+	queryText: z.string().trim().min(1).max(1000),
+	region: z.string().trim().max(60).optional(),
+	language: z.string().trim().max(40).optional(),
+	accountCategory: z.enum(["anonymous", "logged_in_user"]).optional(),
+	browserInfo: z.record(z.string(), z.unknown()).optional(),
+	status: z.enum(["complete", "failed"]),
+	failureCode: z
+		.enum(["captcha_required", "login_required", "ui_changed", "blocked", "render_timeout", "rate_limited"])
+		.nullable()
+		.optional(),
+	answerText: z.string().max(120_000).optional(),
+	visibleSources: z
+		.array(
+			z.strictObject({
+				title: z.string().max(300).optional(),
+				url: z.string().max(1000),
+				cited: z.boolean().optional(),
+			}),
+		)
+		.max(200)
+		.optional(),
+	domSummaryHash: z.string().trim().min(1).max(200),
+	screenshotSha256: z.string().trim().max(200).nullable().optional(),
+	screenshotLocalRef: z.string().trim().max(500).nullable().optional(),
+	dryRun: z.boolean().default(false),
+});
+
+const commentIngestInputSchema = z.strictObject({
+	projectId: z.string().trim().min(1).max(120).nullable().optional(),
+	sourceId: z.string().trim().min(1).max(120).nullable().optional(),
+	sourceKind: z.enum(["github_issues", "wechat_official", "x_replies", "site_comments"]),
+	externalThreadId: z.string().trim().min(1).max(240),
+	externalMessageId: z.string().trim().min(1).max(240),
+	articleId: z.string().trim().min(1).max(120).nullable().optional(),
+	title: z.string().trim().max(300).optional(),
+	threadUrl: z.string().trim().max(1000).nullable().optional(),
+	authorHandle: z.string().trim().max(120).optional(),
+	bodyText: z.string().trim().min(1).max(20_000),
+	messageUrl: z.string().trim().max(1000).nullable().optional(),
+	classification: z.enum(["unclassified", "question", "feedback", "spam", "sensitive"]).optional(),
+});
+
+const commentDraftSubmitSchema = z.strictObject({
+	replyMarkdown: z.string().trim().min(1).max(20_000),
+	citationRefs: z.array(z.string().trim().min(1)).max(50).default([]),
+	escalatedNoBasis: z.boolean().default(false),
 });
 
 const commentSourceInputSchema = z.strictObject({
@@ -204,6 +266,98 @@ export async function savePlatformBrowserProfile(
 					{ name: data.name, browserType: data.browserType, projectId },
 				);
 				return profile;
+			},
+		);
+	} catch (error) {
+		translateExtensionDomainError(error);
+	}
+}
+
+export async function refreshPlatformBrowserRuntime(
+	database: Database,
+	organizationId: string,
+	profileId: string,
+	input: unknown,
+	actor: ExecutionActor,
+) {
+	const data = browserRuntimeInputSchema.parse(input);
+	try {
+		return await withAuthorizedAction(
+			database,
+			actor,
+			"agent_platform.browser.manage",
+			{ organizationId },
+			async (tx, principal) => {
+				const profile = await refreshBrowserCaptureRuntime(tx, {
+					organizationId,
+					profileId,
+					runtimeStatus: data.runtimeStatus,
+					diagnostics: data.diagnostics,
+				});
+				await writeExtensionAudit(
+					tx,
+					organizationId,
+					principal.userId,
+					"agent_platform.browser_runtime_refreshed",
+					"browser_capture_profile",
+					profileId,
+					{ runtimeStatus: data.runtimeStatus },
+				);
+				return profile;
+			},
+		);
+	} catch (error) {
+		translateExtensionDomainError(error);
+	}
+}
+
+export async function submitPlatformBrowserCapture(
+	database: Database,
+	organizationId: string,
+	input: unknown,
+	actor: ExecutionActor,
+) {
+	const data = browserCaptureSubmitSchema.parse(input);
+	try {
+		return await withAuthorizedAction(
+			database,
+			actor,
+			"agent_platform.browser.manage",
+			{ organizationId },
+			async (tx, principal) => {
+				const projectId = data.projectId ?? null;
+				if (projectId) await ensureOrgProject(tx, principal, projectId, true);
+				const out = await recordBrowserCapture(tx, {
+					organizationId,
+					projectId,
+					profileId: data.profileId ?? null,
+					platform: data.platform,
+					queryText: data.queryText,
+					region: data.region,
+					language: data.language,
+					accountCategory: data.accountCategory,
+					browserInfo: data.browserInfo,
+					status: data.status,
+					failureCode: (data.failureCode ?? null) as BrowserCaptureFailureCode | null,
+					answerText: data.answerText,
+					visibleSources: data.visibleSources,
+					domSummaryHash: data.domSummaryHash,
+					screenshotSha256: data.screenshotSha256 ?? null,
+					screenshotLocalRef: data.screenshotLocalRef ?? null,
+					dryRun: data.dryRun,
+				});
+				if (!data.dryRun) {
+					await writeExtensionAudit(
+						tx,
+						organizationId,
+						principal.userId,
+						"agent_platform.browser_capture_recorded",
+						"browser_capture",
+						out.id,
+						{ projectId, platform: data.platform, status: data.status },
+					);
+				}
+				return out;
 			},
 		);
 	} catch (error) {
@@ -386,6 +540,103 @@ export async function getPlatformCommentThread(
 		]),
 	]);
 	return { thread, messages: messagesRes.rows, drafts: draftsRes.rows, receipts: receiptsRes.rows };
+}
+
+export async function ingestPlatformCommentMessage(
+	database: Database,
+	organizationId: string,
+	input: unknown,
+	actor: ExecutionActor,
+) {
+	const data = commentIngestInputSchema.parse(input);
+	try {
+		return await withAuthorizedAction(
+			database,
+			actor,
+			"agent_platform.comments.manage",
+			{ organizationId },
+			async (tx, principal) => {
+				const projectId = data.projectId ?? null;
+				if (projectId) await ensureOrgProject(tx, principal, projectId, true);
+				const out = await ingestCommentMessage(tx, {
+					organizationId,
+					projectId,
+					sourceId: data.sourceId ?? null,
+					sourceKind: data.sourceKind,
+					externalThreadId: data.externalThreadId,
+					externalMessageId: data.externalMessageId,
+					articleId: data.articleId ?? null,
+					title: data.title,
+					threadUrl: data.threadUrl ?? null,
+					authorHandle: data.authorHandle,
+					bodyText: data.bodyText,
+					messageUrl: data.messageUrl ?? null,
+					classification: data.classification,
+				});
+				if (!out.duplicate) {
+					await writeExtensionAudit(
+						tx,
+						organizationId,
+						principal.userId,
+						"agent_platform.comment_ingested",
+						"comment_thread",
+						out.threadId,
+						{ projectId, sourceKind: data.sourceKind, messageId: out.messageId },
+					);
+				}
+				return out;
+			},
+		);
+	} catch (error) {
+		translateExtensionDomainError(error);
+	}
+}
+
+export async function submitPlatformCommentReplyDraft(
+	database: Database,
+	organizationId: string,
+	threadId: string,
+	input: unknown,
+	actor: ExecutionActor,
+) {
+	const data = commentDraftSubmitSchema.parse(input);
+	try {
+		return await withAuthorizedAction(
+			database,
+			actor,
+			"agent_platform.comments.manage",
+			{ organizationId },
+			async (tx, principal) => {
+				const thread = (
+					await tx.query<{ project_id: string | null }>(
+						"SELECT project_id FROM comment_threads WHERE id=$1 AND organization_id=$2",
+						[threadId, organizationId],
+					)
+				).rows[0];
+				if (!thread) throw new HttpInputError("评论讨论串不存在", 404);
+				if (thread.project_id) await ensureOrgProject(tx, principal, thread.project_id, true);
+				const out = await submitCommentReplyDraft(tx, {
+					organizationId,
+					threadId,
+					replyMarkdown: data.replyMarkdown,
+					citationRefs: data.citationRefs,
+					escalatedNoBasis: data.escalatedNoBasis,
+				});
+				await writeExtensionAudit(
+					tx,
+					organizationId,
+					principal.userId,
+					"agent_platform.reply_draft_submitted",
+					"reply_draft",
+					out.draftId,
+					{ threadId, gateId: out.gateId, escalatedNoBasis: out.escalatedNoBasis },
+				);
+				return out;
+			},
+		);
+	} catch (error) {
+		translateExtensionDomainError(error);
+	}
 }
 
 export async function approvePlatformReplyDraft(

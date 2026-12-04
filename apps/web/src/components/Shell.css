@@ -361,3 +361,10 @@
 		display: none;
 	}
 }
+
+.topbar-account-cluster {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}

@@ -745,7 +745,7 @@ export type ProviderSetting = {
 	lastTestedAt: string | null;
 };
 export type ProviderDraft = Partial<ProviderSetting> & { apiKey?: string; secondaryApiKey?: string };
-export type WorkspaceSpace = "projects" | "agent" | "system";
+export type WorkspaceSpace = "projects" | "system";
 export type AgentSectionKey =
 	| "gates"
 	| "missions"
@@ -756,37 +756,55 @@ export type AgentSectionKey =
 	| "agents"
 	| "rules"
 	| "tasks";
+export type McpWorkspaceInfo = {
+	serverName: string;
+	protocolVersion: string;
+	apiOrigin: string;
+	authMode: "local_bypass" | "api_token_or_login" | "admin_login";
+	apiTokenConfigured: boolean;
+	configuredProviders: string[];
+	analysisConfigured: boolean;
+	projectCount: number;
+	pendingApprovals: {
+		gates: number;
+		agentRuns: number;
+		commentReplies: number;
+		total: number;
+	};
+};
 export type View =
-	| "customerKnowledge"
-	| "publications"
-	| "workbench"
-	| "articles"
 	| "overview"
 	| "monitor"
 	| "evidence"
+	| "auditDiagnosis"
+	| "contentHub"
+	| "reportHub"
+	| "approvals"
+	| "mcp"
+	| "settings"
+	| "logs"
+	// Legacy sub-view aliases kept for cross-view deep linking into composite Dashboard hubs:
 	| "audit"
 	| "diagnosis"
 	| "remediation"
-	| "attribution"
+	| "articles"
+	| "customerKnowledge"
+	| "publications"
 	| "report"
-	| "customers"
+	| "attribution"
 	| "agentPlatform"
-	| "knowledge"
-	| "settings"
-	| "members"
 	| "auditLogs"
-	| "serviceLogs"
-	| "rbac";
+	| "serviceLogs";
 export const systemManagementViews: View[] = [
-	"customers",
-	"knowledge",
+	"approvals",
+	"mcp",
 	"settings",
-	"members",
+	"logs",
+	"agentPlatform",
 	"auditLogs",
 	"serviceLogs",
-	"rbac",
 ];
-export const managementViews: View[] = ["agentPlatform", ...systemManagementViews];
+export const managementViews: View[] = [...systemManagementViews];
 export const sourceLabels: Record<string, string> = {
 	ga4: "GA4",
 	gsc: "Search Console",

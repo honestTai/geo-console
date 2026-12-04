@@ -1,5 +1,11 @@
 # GEO Console Domain Contracts
 
+## 单管理员、本地 MCP 与只读 Dashboard 契约（迁移 `0038`）
+
+- 鉴权收敛：`0038_single_admin_dashboard_mcp.sql` 删除全部 `/api/rbac/*` 与 `/api/users*` 策略与路由并停用历史非管理员行；`apps/worker/src/authorization/principal.ts` 单 SQL 快照仅放行活跃单管理员（`is_super_admin=true OR role='admin'`），不再连接 `roles/user_roles/role_permissions/user_project_access`。`auth.ts` 额外支持长度 ≥16 的静态 `GEO_API_TOKEN` Bearer 令牌及 `x-geo-client: mcp` 登录返回 `sessionToken`。
+- 客户隔离与只读保护不变：所有 HTTP、Artifact 与后台执行仍通过 `authorization_policies` + `authorization/resources.ts` 按 `project_id` 解析归属并调用 `assertProjectAccess`（封档项目只读 409、逻辑删除项目 404），数据库触发器 `geo_guard_project_row` 维持不变。
+- 本地 MCP 安全边界：`apps/mcp-server`（`@geo/mcp-server`）暴露 39 个全链路工具覆盖系统设置、客户建档/范围、采集监测、官网审计、诊断整改、知识库/Vault、文章/发布、报告/归因及 P4–P6（含 `0038` 新增的 4 条 P4–P5 直连策略与 `/api/mcp/info`），但**刻意不提供任何高风险门禁/草稿/对外回复自批工具**；审批裁决由用户在只读 Dashboard「审批中心」完成。
+
 ## 多 Agent 平台契约（P1–P6）
 
 - 隔离边界：`0037_single_workspace_no_multitenant.sql` 移除多租户管理页面、`/api/organizations*` 路由与“机构授权上限”，开源版固定在单工作区 `'default'` 下运行，业务数据严格按 `project_id` 与 `principal.projects`（`all_projects` / `user_project_access`）隔离。`0032-0036` 的任务、Mission、门禁、Vault、浏览器采样、读者评论与自动复测表均带 `project_id`（有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束）。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。

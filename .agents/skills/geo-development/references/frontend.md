@@ -1,5 +1,7 @@
 # GEO Console Web 前端架构规则
 
+极致只读 Dashboard 与 MCP 优先架构（2026-12-04）：主应用 `App.tsx` 包裹在 `DashboardModeContext(true)` 下，`access.tsx` 的 `DASHBOARD_ALLOWED_ACTIONS` 仅放行人工审批/审核、平台密钥设置（`settings.manage`）与日志导出（`logs.export`），其余创建/配置/触发动作在 UI 自动隐藏并由本地 Agent 通过 `apps/mcp-server` 完成。顶栏收敛为「客户看板 / 系统与接入」2 空间（54px 单行自适应，Tauri 默认 1240×800、最小 840×600，侧栏 4 档自动适配 220/204/60px 图标轨/抽屉）：客户看板固定 6 视图（`projectDashboardNav`：总览看板 / 监测与趋势 / 证据中心 / 官网与诊断 / 知识与内容 / 报告与归因），系统与接入固定 4 视图（`systemDashboardNav`：审批中心 / MCP 接入 / 密钥与模型 / 运行与审计日志）；已移除 RBAC、成员管理、建档重表单与内置聊天工作台组件。
+
 通用等待统一使用 `ui/BrandLoading`，不新增纯“加载中”占位：完整字标用于启动/懒加载/内容占位，BrandLoadingMark 经 ThemeProvider 的 spin/button/select 配置用于紧凑指示器。自定义 Spin indicator 必须接收 className/style 并消费 percent，不能把 SVG 或字标强塞进错误尺寸。Page 的300ms延迟与已挂载内容保留；失败、权限和实际业务进度不能被无限动画覆盖；支持 prefers-reduced-motion。详见 docs/ui-refinement.md。
 
 2026-09 用户指定全工作台复刻 GEOFlow 的视觉布局：256px 白色侧栏、64px 顶栏、48px 桌面内容留白、30px 页面标题、40px 主操作，列表/表单/空态/统计使用同一细灰边框与 8px 圆角规范。继续使用 React/antd 独立实现。任务页由 `TaskManagementLayout` 排列主列表、已完成折叠行、四项统计与三栏运行信息。导航业务组保持监测/内容/交付；客户与页面切换移到 Shell 顶栏，Page 只展示唯一 H1。详见 `docs/content-operations.md`。

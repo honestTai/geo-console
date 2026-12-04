@@ -44,23 +44,22 @@ type LocalTask = {
 };
 type LocalArticle = { id: string; title: string; body: string; quality?: string };
 const navigation: ShellNavigationItem[] = [
-	{ id: "remediation", label: "整改中心", icon: IconClipboardList, group: "交互预览" },
-	{ id: "workbench", label: "AI 工作台", icon: IconSparkles, group: "交互预览" },
-	{ id: "articles", label: "优化文章", icon: IconArticle, group: "交互预览" },
-	{ id: "audit", label: "官网审计", icon: IconShieldCheck, group: "交互预览" },
+	{ id: "overview", label: "总览看板", icon: IconSparkles, group: "客户看板" },
+	{ id: "monitor", label: "监测与趋势", icon: IconClipboardList, group: "客户看板" },
+	{ id: "evidence", label: "证据中心", icon: IconShieldCheck, group: "客户看板" },
+	{ id: "audit", label: "官网审计", icon: IconShieldCheck, group: "审计与内容" },
+	{ id: "diagnosis", label: "差距诊断", icon: IconClipboardList, group: "审计与内容" },
+	{ id: "remediation", label: "整改追踪", icon: IconClipboardList, group: "审计与内容" },
+	{ id: "articles", label: "优化文章", icon: IconArticle, group: "审计与内容" },
+	{ id: "customerKnowledge", label: "客户知识资产", icon: IconArticle, group: "审计与内容" },
+	{ id: "publications", label: "发布记录", icon: IconArticle, group: "审计与内容" },
+	{ id: "report", label: "复测报告", icon: IconArticle, group: "审计与内容" },
+	{ id: "attribution", label: "业务归因", icon: IconClipboardList, group: "审计与内容" },
+	{ id: "approvals", label: "审批中心", icon: IconShieldCheck, group: "系统与接入" },
+	{ id: "mcp", label: "MCP 接入", icon: IconSparkles, group: "系统与接入" },
+	{ id: "settings", label: "密钥与模型", icon: IconShieldCheck, group: "系统与接入" },
+	{ id: "logs", label: "运行与审计日志", icon: IconClipboardList, group: "系统与接入" },
 ];
-navigation.push(
-	...views
-		.filter((item) => !navigation.some((current) => current.id === item.id))
-		.map((item) => ({
-			...item,
-			group: ["customers", "knowledge", "settings", "members", "auditLogs", "serviceLogs", "rbac"].includes(item.id)
-				? "系统管理"
-				: item.id === "agentPlatform"
-					? "Agent 协作"
-					: "客户工作台",
-		})),
-);
 const labels = { todo: "待处理", in_progress: "进行中", done: "已完成" };
 const contact = "mailto:honest.tai@outlook.com?subject=ZZ%20Geo%20申请体验账号";
 
@@ -199,7 +198,7 @@ export function ProductPreview() {
 				</Space>
 			}
 		>
-			{!["remediation", "articles", "workbench", "overview"].includes(view) && (
+			{!["remediation", "articles", "overview"].includes(view) && (
 				<DemoRecords
 					key={view}
 					view={view}
@@ -209,18 +208,18 @@ export function ProductPreview() {
 				/>
 			)}
 			{view === "overview" && (
-				<Page eyebrow="项目总览" title="项目总览">
+				<Page eyebrow="客户看板" title="可见度总览">
 					<div className="preview-stats">
-						<Statistic title="客户" value={store.customers?.length || 0} />
+						<Statistic title="待审批门禁" value={store.approvals?.length || 0} />
 						<Statistic title="监测记录" value={store.monitor?.length || 0} />
 						<Statistic title="整改任务" value={tasks.length} />
 						<Statistic title="文章" value={articles.length} />
 					</div>
 					<Space wrap>
-						<Button onClick={() => selectView("customers")}>管理客户</Button>
-						<Button onClick={() => selectView("monitor")}>运行监测</Button>
-						<Button onClick={() => selectView("remediation")}>处理整改</Button>
-						<Button onClick={() => selectView("report")}>生成报告</Button>
+						<Button onClick={() => selectView("mcp")}>MCP 接入</Button>
+						<Button onClick={() => selectView("monitor")}>查看监测</Button>
+						<Button onClick={() => selectView("approvals")}>审批中心</Button>
+						<Button onClick={() => selectView("report")}>查看报告</Button>
 					</Space>
 				</Page>
 			)}
@@ -391,7 +390,7 @@ export function ProductPreview() {
 					/>
 				</Page>
 			)}
-			{view === "workbench" && (
+			{view === "mcp" && false && (
 				<Page
 					eyebrow="AI 工作台"
 					title="AI 工作台"

@@ -93,12 +93,44 @@ async function backup(): Promise<void> {
 	console.log("备份完成：", destination);
 }
 
+function mcpConfig(): void {
+	const repoRoot = process.cwd();
+	const snippet = {
+		mcpServers: {
+			"zz-geo": {
+				command: "corepack",
+				args: ["pnpm", "--dir", repoRoot, "--silent", "mcp"],
+				env: {
+					GEO_API_URL: process.env.GEO_API_URL?.trim() || "http://127.0.0.1:3010",
+				},
+			},
+		},
+	};
+	console.log(JSON.stringify(snippet, null, 2));
+}
+
+async function runMcp(): Promise<void> {
+	const child = spawn("corepack", ["pnpm", "--filter", "@geo/mcp-server", "--silent", "start"], {
+		stdio: "inherit",
+		env: process.env,
+	});
+	await new Promise<void>((resolve, reject) => {
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code && code !== 0) process.exitCode = code;
+			resolve();
+		});
+	});
+}
+
 async function main(): Promise<void> {
 	if (command === "setup") return setup();
 	if (command === "start") return start();
 	if (command === "doctor") return doctor();
 	if (command === "backup") return backup();
-	console.log("用法：pnpm geo <setup|start|doctor|backup>");
+	if (command === "mcp") return runMcp();
+	if (command === "mcp-config") return mcpConfig();
+	console.log("用法：pnpm geo <setup|start|doctor|backup|mcp|mcp-config>");
 }
 
 main().catch((error) => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; });

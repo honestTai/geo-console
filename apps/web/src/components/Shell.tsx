@@ -293,7 +293,7 @@ export function AppShell<Key extends string>({
 				{!compactSider && (
 					<div>
 						<strong>ZZ Geo</strong>
-						<small>GEO 与多 Agent</small>
+						<small>GEO 看板 · MCP</small>
 					</div>
 				)}
 			</div>
@@ -372,7 +372,7 @@ export function AppShell<Key extends string>({
 						{account}
 					</div>
 				</header>
-				<main className={wideWorkspace || view === "workbench" ? "workspace workspace-wide" : "workspace"}>
+				<main className={wideWorkspace ? "workspace workspace-wide" : "workspace"}>
 					{error && <Alert className="app-shell-alert" type="error" title={error} showIcon />}
 					{children}
 				</main>

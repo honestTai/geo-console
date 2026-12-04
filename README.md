@@ -13,7 +13,7 @@
 [![Node](https://img.shields.io/badge/Node.js-24-339933?style=flat-square)](#local-source-development)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square)](#local-source-development)
 [![Providers](https://img.shields.io/badge/search%20providers-5-orange?style=flat-square)](docs/search-provider-adapters.md)
-[![Docs](https://img.shields.io/badge/user%20guide-27%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
+[![Docs](https://img.shields.io/badge/user%20guide-23%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
 [![Self-hosted](https://img.shields.io/badge/deploy-Docker%20%C2%B7%20self--hosted-2496ED?style=flat-square)](docs/docker-quickstart.md)
 
 **[Quick start](#-quick-start) · [Capabilities](#-capabilities) · [Multi-Agent Platform](#-multi-agent-collaboration-platform) · [Docs](#-documentation)**
@@ -53,33 +53,34 @@ flowchart LR
 
 ## 🖼️ Interface preview
 
-| AI workbench | Agent control center |
+| Local MCP Connect | Approvals Center |
 | :--- | :--- |
-| ![AI workbench](landing/help/assets/current/workbench.jpg) | ![Agent control center](landing/help/assets/current/agent-platform.jpg) |
-| **Knowledge Vault** | **Remediation center** |
-| ![Knowledge Vault](landing/help/assets/current/agent-vault.jpg) | ![Remediation center](landing/help/assets/current/remediation.jpg) |
+| ![Local MCP Connect](landing/help/assets/current/mcp-connect.jpg) | ![Approvals Center](landing/help/assets/current/agent-platform.jpg) |
+| **Knowledge Vault** | **Client Dashboard Hall** |
+| ![Knowledge Vault](landing/help/assets/current/agent-vault.jpg) | ![Client Dashboard Hall](landing/help/assets/current/customers.jpg) |
 
-Screenshots show the actual interface (updated December 4, 2026), with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [26-chapter illustrated user guide](docs/user-guide.md).
+Screenshots show the actual interface (updated December 4, 2026), with sensitive business data removed and empty states preserved. They are not proof of customer outcomes. See the [23-chapter illustrated user guide](docs/user-guide.md).
 
 ## 🧩 Capabilities
 
 | Area | How it works |
 | :--- | :--- |
-| Client and question research | Manage clients, competitors (with background web verification), brand aliases, and candidate questions; members confirm the monitoring scope |
+| Local Full-Lifecycle MCP (`@geo/mcp-server`) | 39 standard MCP 2025-03-26 stdio tools + built-in `SKILL.md` (`corepack pnpm geo mcp-config`) for Claude Code, Cursor, Codex, and Antigravity — handles client creation, scope confirmation, sampling, audits, diagnosis, knowledge, articles, reports, and P4–P6 extensions; deliberately omits self-approval gate tools |
+| Streamlined Read-Only Dashboard | 2-space, 10-view desktop-adaptive UI (**Client Dashboard** 6 views + **System & Connect** 4 views: Approvals / MCP Connect / Keys & Models / Logs) focused strictly on observability, evidence & PDF reports, human approval gates, and provider API keys |
+| Single-Admin Auth & Client Isolation | Zero multi-tenant or heavy RBAC/member overhead: zero-config local single-admin mode, password or `GEO_API_TOKEN` auth for remote deployments, and strict per-client `project_id` isolation with archive/delete write guards |
 | Multi-provider V2 sampling | DeepSeek, Kimi, Doubao / Volcengine Ark, Qwen DashScope, and Yuanbao search sources with Hunyuan synthesis under frozen V2 contracts |
 | Evidence and metrics | Preserve immutable original answers, distinguish browsed sources from final citations (`isCitation=true`), support semantic review and on-demand full-answer analysis |
 | Website audits and remediation | Retain page sources, controlled screenshots, and audit reports; enforce dual-track acceptance (audit rerun / customer-domain crawl) |
-| AI workbench & Desktop runtime | Natural-language workflows with local Tauri WebView `pi-agent-core` streaming, project-scoped controlled tools, and human approval gates |
-| Content operations | Maintain immutable customer knowledge revisions, adaptive article versions, independent editorial & quality review, and manual publication receipts |
+| Content operations & Retesting | Immutable customer knowledge revisions, adaptive article versions, independent editorial & quality review, manual publication receipts, matched-config retests, frozen report snapshots (HTML / PDF / Word / CSV), and attribution comparison |
 | Multi-Agent Collaboration Platform (P1–P6) | Pluggable CLI agents (ACP / `cli-exec` / builtin), local Runner (`@geo/runner`) with T2 isolation, Master Mission plan confirmation, Obsidian-style 3-layer Knowledge Vault, isolated browser capture (`geo.browser-capture.v1`), comment reply workflow with Vault precipitation, and verified-receipt auto-retest |
-| Retesting and reports | Reuse the exact frozen baseline configuration; freeze report snapshots and export online reports, Chinese PDF, Word, and attribution comparisons |
-| Team collaboration & RBAC V2 | Single-workspace open-source mode with database-driven authorization kernel, custom roles, per-client project isolation, audit logs, and dedicated structured Log Service |
 
 The Yuanbao channel combines Yuanbao search sources with Hunyuan synthesis. Reusing sampling configuration reduces condition differences; it does not independently establish the causal effect of content changes.
 
-## 🤖 Multi-Agent Collaboration Platform
+## 🤖 Local MCP & Multi-Agent Platform
 
-ZZ Geo includes a complete multi-agent orchestration layer (P0–P6) integrated with per-client project isolation, RBAC V2, immutable evidence boundaries, and a clean 3-space UI (**Client Workspace / Agent Collaboration / System Admin**):
+ZZ Geo adopts an **Agent-first, Dashboard-light** architecture (migrations `0032`–`0038`):
+
+- **Direct Local stdio MCP (`apps/mcp-server`)**: Run `corepack pnpm geo mcp-config` to copy ready-to-paste JSON for Claude Code, Cursor, Codex, or Antigravity. All 39 tools execute directly against your local (`127.0.0.1:3010`) or remote (`GEO_API_TOKEN`) API while keeping high-risk approvals exclusively inside the Dashboard **Approvals Center**.
 
 - **Agent-agnostic CLI integration**: Connect Claude Code, Codex CLI, DeepSeek Harness, or custom CLI agents via **ACP (stdio JSON-RPC)** or **`cli-exec`**. The platform never selects models for agents—each agent uses its own model and self-reports metadata.
 - **Controlled MCP Gateway & T2 Isolation**: Local `@geo/runner` nodes long-poll outbound over HTTPS, isolate T2 processes (`0700` workdir, stripped host secrets, optional OS user / macOS Seatbelt sandbox), and expose only capability-scoped MCP tools with `(run_id, tool_call_id)` idempotency and per-task circuit-breaker budgets.

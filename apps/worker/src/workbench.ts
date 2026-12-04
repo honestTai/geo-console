@@ -33,14 +33,13 @@ import {
 	toolResult,
 } from "./agent";
 import { generateArticlesForBatch } from "./articles";
-import { AccessDeniedError as AuthorizationDenied, authorizeAction } from "./authorization";
+import { AccessDeniedError, authorizeAction } from "./authorization";
 import { authorizeWorkbench, authorizeWorkbenchTool, parseActor } from "./authorization/execution";
 import { getHRouterConfig } from "./hrouter";
 import { listLibraryQuestions } from "./knowledge-base";
 import { currentMeasurement } from "./measurement";
 import { type Paginated, type PaginationInput, paginated } from "./pagination";
 import { providerDefinitions } from "./providers";
-import { AccessDeniedError } from "./rbac";
 import type { EvidenceIndexEntry } from "./report";
 import { advanceReportWorkflow, getReportPdfStatus } from "./report-snapshots";
 import { auditProject, confirmProject, createBatch, createTasksFromFindings, diagnoseBatch, getBatch } from "./service";
@@ -1474,7 +1473,7 @@ export async function executeSessionTurn(
 			try {
 				await authorizeWorkbench(database, sessionId);
 			} catch (error) {
-				authorizationError = error instanceof Error ? error : new AuthorizationDenied("执行权限已失效");
+				authorizationError = error instanceof Error ? error : new AccessDeniedError("执行权限已失效");
 				return { block: true, reason: authorizationError.message, terminate: true };
 			}
 			return allowedToolNames.has(toolCall.name)
@@ -1487,7 +1486,7 @@ export async function executeSessionTurn(
 	const cancelTimer = setInterval(
 		() =>
 			void authorizeWorkbench(database, sessionId).catch((error) => {
-				authorizationError = error instanceof Error ? error : new AuthorizationDenied("执行权限已失效");
+				authorizationError = error instanceof Error ? error : new AccessDeniedError("执行权限已失效");
 				agent.abort();
 			}),
 		1000,

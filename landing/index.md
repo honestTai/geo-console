@@ -17,7 +17,7 @@ HRouter（https://hrouter.net/）是本项目赞助商，品牌标识不代表�
 ## 项目入口
 
 - [完整源码](https://github.com/honestTai/geo-console)
-- [操作手册（26 章 · 2026-12-04）](https://www.honesttai.com/help/index.md)
+- [操作手册（23 章 · 2026-12-04）](https://www.honesttai.com/help/index.md)
 - [Docker 一键启动](https://github.com/honestTai/geo-console/blob/main/docs/docker-quickstart.md)
 - [多 Agent 协作平台架构](https://github.com/honestTai/geo-console/blob/main/docs/multi-agent-platform-design.md)
 - [许可证](https://www.honesttai.com/LICENSE.txt)

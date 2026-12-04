@@ -1,0 +1,25 @@
+{
+	"name": "@geo/mcp-server",
+	"version": "0.1.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"type": "module",
+	"bin": {
+		"zz-geo-mcp": "./src/index.ts"
+	},
+	"scripts": {
+		"start": "tsx src/index.ts",
+		"build": "tsc --noEmit",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --testTimeout=15000"
+	},
+	"dependencies": {
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.2.0",
+		"tsx": "^4.23.12",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.10"
+	}
+}
