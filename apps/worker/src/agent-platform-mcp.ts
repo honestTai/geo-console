@@ -6,9 +6,16 @@ import {
 	appendMissionPlanVersion,
 	type Database,
 	enqueueDirectAgentTask,
+	evaluateKbCitationsFreshness,
 	executeIdempotentAgentToolCall,
+	getKbNoteWithGraph,
+	getLatestKbSchema,
+	type KbLayer,
+	type KbNoteType,
+	proposeKbNoteRevision,
 	recordAgentTaskArtifact,
 	requestAgentGate,
+	searchKbNotes,
 } from "@geo/core";
 import { z } from "zod";
 import { AccessDeniedError, findPolicy } from "./authorization";
@@ -33,13 +40,16 @@ export const MCP_TOOL_CATALOG: readonly McpToolDescriptor[] = [
 	},
 	{
 		name: "read_knowledge",
-		description: "只读查询当前任务绑定客户的已批准未过期知识资料与机构问题库摘要",
+		description: "只读检索当前客户/机构的知识库 Vault 笔记（全文检索、双向链接与约定层 Schema）、已批准资产与问题库",
 		policyKey: "agent_platform.tool.read_knowledge",
 		roleScope: "both",
 		inputSchema: {
 			type: "object",
 			properties: {
 				query: { type: "string", maxLength: 200 },
+				noteId: { type: "string", maxLength: 120 },
+				noteType: { type: "string", maxLength: 60 },
+				usableForPublicOnly: { type: "boolean" },
 			},
 			additionalProperties: false,
 		},
@@ -156,12 +166,54 @@ export const MCP_TOOL_CATALOG: readonly McpToolDescriptor[] = [
 			additionalProperties: false,
 		},
 	},
+	{
+		name: "propose_kb_revision",
+		description:
+			"【仅 kb.maintain 执行 Agent】向结构化知识库 Vault 提交修订提案（低/中风险自动合并为内部笔记，对外公开高风险修订进入人工门禁）",
+		policyKey: "agent_platform.tool.propose_kb_revision",
+		roleScope: "worker_only",
+		inputSchema: {
+			type: "object",
+			required: ["noteType", "title", "contentMarkdown"],
+			properties: {
+				noteId: { type: "string" },
+				slug: { type: "string" },
+				layer: { type: "string", enum: ["raw", "wiki"] },
+				noteType: {
+					type: "string",
+					enum: [
+						"customer_fact",
+						"product",
+						"case",
+						"faq",
+						"decision",
+						"answered_question",
+						"entity",
+						"topic",
+						"index",
+						"raw_source",
+					],
+				},
+				title: { type: "string", minLength: 1, maxLength: 240 },
+				contentMarkdown: { type: "string", minLength: 1, maxLength: 120000 },
+				frontmatter: { type: "object" },
+				tags: { type: "array", items: { type: "string" } },
+				sources: { type: "array", items: { type: "object" } },
+				links: { type: "array", items: { type: "string" } },
+				validUntil: { type: "string" },
+				parentRevision: { type: "integer" },
+				usableForPublic: { type: "boolean" },
+			},
+			additionalProperties: false,
+		},
+	},
 ];
 
 export function toolsForClaimedRun(capability: string, isMasterRun: boolean): McpToolDescriptor[] {
 	return MCP_TOOL_CATALOG.filter((tool) => {
 		if (tool.roleScope === "both") return true;
 		if (tool.roleScope === "master_only") return isMasterRun && capability === "orchestrate";
+		if (tool.name === "propose_kb_revision") return !isMasterRun && capability === "kb.maintain";
 		return !isMasterRun && capability !== "orchestrate";
 	});
 }
@@ -246,6 +298,59 @@ const submitArtifactArgsSchema = z.strictObject({
 
 const readKnowledgeArgsSchema = z.strictObject({
 	query: z.string().trim().max(200).optional(),
+	noteId: z.string().trim().min(1).max(120).optional(),
+	noteType: z
+		.enum([
+			"customer_fact",
+			"product",
+			"case",
+			"faq",
+			"decision",
+			"answered_question",
+			"entity",
+			"topic",
+			"index",
+			"raw_source",
+		])
+		.optional(),
+	usableForPublicOnly: z.boolean().optional(),
+});
+
+const proposeKbRevisionArgsSchema = z.strictObject({
+	noteId: z.string().trim().min(1).max(120).optional(),
+	slug: z.string().trim().min(1).max(200).optional(),
+	layer: z.enum(["raw", "wiki"]).optional(),
+	noteType: z.enum([
+		"customer_fact",
+		"product",
+		"case",
+		"faq",
+		"decision",
+		"answered_question",
+		"entity",
+		"topic",
+		"index",
+		"raw_source",
+	]),
+	title: z.string().trim().min(1).max(240),
+	contentMarkdown: z.string().trim().min(1).max(120_000),
+	frontmatter: z.record(z.string(), z.unknown()).optional(),
+	tags: z.array(z.string().trim().min(1).max(60)).max(32).optional(),
+	sources: z
+		.array(
+			z.strictObject({
+				kind: z.enum(["evidence", "url", "raw_note", "legacy_asset"]),
+				refId: z.string().trim().min(1).max(160).optional(),
+				url: z.string().trim().min(1).max(1000).optional(),
+				note: z.string().trim().max(500).default(""),
+			}),
+		)
+		.max(32)
+		.default([]),
+	links: z.array(z.string().trim().min(1).max(200)).max(64).default([]),
+	validUntil: z.iso.datetime({ offset: true }).nullable().optional(),
+	parentRevision: z.int().positive().nullable().optional(),
+	usableForPublic: z.boolean().default(false),
 });
 
 async function writeMcpAudit(
@@ -311,25 +416,90 @@ async function runReadKnowledge(
 	rawArgs: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
 	const args = readKnowledgeArgsSchema.parse(rawArgs);
+	if (args.noteId) {
+		const detail = await getKbNoteWithGraph(tx, ctx.organizationId, args.noteId);
+		if (!detail || (ctx.projectId && detail.note.project_id && detail.note.project_id !== ctx.projectId)) {
+			throw new HttpInputError("目标知识库笔记不存在或不在当前任务客户范围", 404);
+		}
+		return { projectId: ctx.projectId, noteDetail: detail };
+	}
+
 	const keyword = args.query?.toLowerCase() ?? "";
-	const assets = ctx.projectId ? await approvedKnowledgeSources(tx, ctx.projectId) : [];
-	const filteredAssets = keyword
-		? assets.filter((item) => item.title.toLowerCase().includes(keyword) || item.text.toLowerCase().includes(keyword))
-		: assets;
-	const questions = (
-		await tx.query<{ id: string; industry: string; question: string }>(
-			`SELECT id,industry,question FROM library_questions
+	const [assets, vaultRes, schemaRow, questionsRes] = await Promise.all([
+		ctx.projectId ? approvedKnowledgeSources(tx, ctx.projectId) : Promise.resolve([]),
+		searchKbNotes(tx, {
+			organizationId: ctx.organizationId,
+			allowedProjectIds: ctx.projectId ? [ctx.projectId] : null,
+			projectId: ctx.projectId,
+			query: args.query ?? null,
+			noteType: (args.noteType as KbNoteType | undefined) ?? null,
+			status: "approved",
+			usableForPublicOnly: Boolean(args.usableForPublicOnly),
+			excludeExpired: true,
+			limit: 15,
+			offset: 0,
+		}),
+		getLatestKbSchema(tx, ctx.organizationId, ctx.projectId),
+		tx.query<{ id: string; industry: string; question: string }>(
+			`SELECT id,industry,question FROM prompt_library_questions
 			 WHERE organization_id=$1 AND archived_at IS NULL
 			 AND ($2::text='' OR question ILIKE '%'||$2||'%')
 			 ORDER BY created_at DESC LIMIT 20`,
 			[ctx.organizationId, args.query ?? ""],
-		)
-	).rows;
+		),
+	]);
+
+	const filteredAssets = keyword
+		? assets.filter((item) => item.title.toLowerCase().includes(keyword) || item.text.toLowerCase().includes(keyword))
+		: assets;
+
 	return {
 		projectId: ctx.projectId,
+		vaultSchema: schemaRow,
+		vaultNotes: vaultRes.rows,
 		approvedCustomerAssets: filteredAssets.slice(0, 15),
-		libraryQuestions: questions,
+		libraryQuestions: questionsRes.rows,
 	};
+}
+
+async function runProposeKbRevision(
+	tx: Database,
+	ctx: ToolContext,
+	rawArgs: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	if (ctx.capability !== "kb.maintain") {
+		throw new AccessDeniedError(`当前任务能力 ${ctx.capability} 不允许直接修订知识库 Vault`);
+	}
+	const args = proposeKbRevisionArgsSchema.parse(rawArgs);
+	if (Buffer.byteLength(args.contentMarkdown, "utf8") > ctx.budget.maxOutputBytes) {
+		throw new HttpInputError("修订正文体积超出当前任务预算上限", 413);
+	}
+	const out = await proposeKbNoteRevision(tx, {
+		organizationId: ctx.organizationId,
+		projectId: ctx.projectId,
+		noteId: args.noteId,
+		slug: args.slug,
+		layer: args.layer as KbLayer | undefined,
+		noteType: args.noteType as KbNoteType,
+		title: args.title,
+		contentMarkdown: args.contentMarkdown,
+		frontmatter: args.frontmatter,
+		tags: args.tags,
+		sources: args.sources,
+		links: args.links,
+		validUntil: args.validUntil ?? null,
+		parentRevision: args.parentRevision ?? null,
+		usableForPublic: args.usableForPublic,
+		allowHumanDirectPublicApproval: false,
+		author: {
+			kind: "agent",
+			id: ctx.agentId ?? "unknown",
+			runId: ctx.runId,
+			taskId: ctx.taskId,
+			missionId: ctx.missionId,
+		},
+	});
+	return out;
 }
 
 async function runRequestGate(
@@ -438,12 +608,22 @@ async function runReadTaskResult(
 	if (!target || (ctx.projectId && target.project_id && target.project_id !== ctx.projectId)) {
 		throw new HttpInputError("目标任务不存在或不在当前客户范围", 404);
 	}
-	const artifacts = (
-		await tx.query<Record<string, unknown>>(
+	const rawArtifacts = (
+		await tx.query<Record<string, unknown> & { citation_refs: string[] }>(
 			"SELECT id,kind,title,content,citation_refs,created_at FROM agent_task_artifacts WHERE task_id=$1 ORDER BY created_at ASC",
 			[target.id],
 		)
 	).rows;
+	const artifacts = await Promise.all(
+		rawArtifacts.map(async (art) => {
+			const freshness = await evaluateKbCitationsFreshness(tx, ctx.organizationId, art.citation_refs ?? []);
+			return {
+				...art,
+				citationsStale: !freshness.allFresh,
+				staleCitationIds: freshness.staleRevisionIds,
+			};
+		}),
+	);
 	return {
 		taskId: target.id,
 		capability: target.capability,
@@ -453,6 +633,43 @@ async function runReadTaskResult(
 		completedAt: target.completed_at,
 		artifacts,
 	};
+}
+
+async function validatePublicArtifactVaultCitations(
+	tx: Database,
+	organizationId: string,
+	projectId: string | null,
+	citationRefs: readonly string[],
+): Promise<void> {
+	if (citationRefs.length === 0) return;
+	const vaultRows = (
+		await tx.query<{
+			id: string;
+			project_id: string | null;
+			status: string;
+			usable_for_public: boolean;
+			active_revision_id: string | null;
+			valid_until: string | null;
+		}>(
+			`SELECT r.id, n.project_id, n.status, n.usable_for_public, n.active_revision_id, n.valid_until
+			 FROM kb_note_revisions r
+			 JOIN kb_notes n ON n.id=r.note_id
+			 WHERE r.organization_id=$1 AND r.id=ANY($2::text[])`,
+			[organizationId, citationRefs],
+		)
+	).rows;
+	for (const row of vaultRows) {
+		if (projectId && row.project_id && row.project_id !== projectId) {
+			throw new HttpInputError("引用的知识库修订不属于当前客户", 409);
+		}
+		const expired = Boolean(row.valid_until && new Date(row.valid_until).getTime() <= Date.now());
+		if (row.status !== "approved" || !row.usable_for_public || row.active_revision_id !== row.id || expired) {
+			throw new HttpInputError(
+				"对外文稿或回复草稿只能引用已人工批准对外使用（usableForPublic=true）且未过期的最新知识修订",
+				409,
+			);
+		}
+	}
 }
 
 async function runSubmitTaskArtifact(
@@ -468,6 +685,9 @@ async function runSubmitTaskArtifact(
 	const serialized = JSON.stringify(args.content);
 	if (Buffer.byteLength(serialized, "utf8") > ctx.budget.maxOutputBytes) {
 		throw new HttpInputError("提交产出体积超出当前任务预算上限", 413);
+	}
+	if (args.kind === "article_draft" || args.kind === "reply_draft") {
+		await validatePublicArtifactVaultCitations(tx, ctx.organizationId, ctx.projectId, args.citationRefs);
 	}
 	const artifactId = await recordAgentTaskArtifact(tx, {
 		taskId: ctx.taskId,
@@ -584,7 +804,9 @@ export async function dispatchControlledMcpTool(
 										? await runDelegateTask(tx, ctx, params.arguments)
 										: params.toolName === "read_task_result"
 											? await runReadTaskResult(tx, ctx, params.arguments)
-											: await runSubmitTaskArtifact(tx, ctx, params.arguments);
+											: params.toolName === "propose_kb_revision"
+												? await runProposeKbRevision(tx, ctx, params.arguments)
+												: await runSubmitTaskArtifact(tx, ctx, params.arguments);
 
 				await writeMcpAudit(tx, active.organizationId, "agent_platform.mcp_tool_called", params.taskId, {
 					runId: params.runId,
@@ -601,19 +823,32 @@ export async function dispatchControlledMcpTool(
 		}
 		return { result: outcome.response, replayed: outcome.replayed };
 	} catch (error) {
-		if (error instanceof HttpInputError) throw error;
-		const code = error instanceof Error ? error.message : String(error);
-		if (code === "run_not_active") throw new HttpInputError("当前 Run 已结束、租约已失效或机构已封禁", 401);
-		if (code === "tool_call_id_conflict") throw new HttpInputError("同一 toolCallId 提交了不同参数", 409);
-		if (code === "tool_payload_exceeded" || code === "tool_response_exceeded") {
-			throw new HttpInputError("工具参数或返回体积超出当前任务上限", 413);
-		}
-		if (code === "wall_clock_budget_exceeded") throw new HttpInputError("当前 Run 已超出墙钟预算上限，已熔断", 429);
-		if (code === "tool_call_budget_exceeded")
-			throw new HttpInputError("当前 Run 已超出最大工具调用次数上限，已熔断", 429);
-		if (code === "mission_step_invalid_capability") {
-			throw new HttpInputError("计划步骤必须指定有效执行能力且不能为 orchestrate", 400);
-		}
-		throw error;
+		translateMcpGatewayError(error);
 	}
+}
+
+const MCP_ERROR_MAP: Readonly<Record<string, { message: string; status: number }>> = {
+	run_not_active: { message: "当前 Run 已结束、租约已失效或机构已封禁", status: 401 },
+	tool_call_id_conflict: { message: "同一 toolCallId 提交了不同参数", status: 409 },
+	tool_payload_exceeded: { message: "工具参数或返回体积超出当前任务上限", status: 413 },
+	tool_response_exceeded: { message: "工具参数或返回体积超出当前任务上限", status: 413 },
+	wall_clock_budget_exceeded: { message: "当前 Run 已超出墙钟预算上限，已熔断", status: 429 },
+	tool_call_budget_exceeded: { message: "当前 Run 已超出最大工具调用次数上限，已熔断", status: 429 },
+	mission_step_invalid_capability: { message: "计划步骤必须指定有效执行能力且不能为 orchestrate", status: 400 },
+	kb_invalid_slug: { message: "知识库笔记路径格式不合法", status: 400 },
+	kb_sources_required: { message: "非索引笔记必须提供至少一条来源出处", status: 400 },
+	kb_invalid_source_url: { message: "来源网址必须是合法 HTTP/HTTPS 地址", status: 400 },
+	kb_parent_revision_conflict: { message: "父修订冲突：该笔记已有更新版本，请重新读取后再提交", status: 409 },
+	kb_raw_note_immutable: { message: "原始层（raw）笔记只可追加且不可直接对外公开", status: 409 },
+	kb_raw_not_public: { message: "原始层（raw）笔记只可追加且不可直接对外公开", status: 409 },
+	kb_revision_expired: { message: "知识库笔记已归档或有效期已过", status: 409 },
+	kb_note_archived: { message: "知识库笔记已归档或有效期已过", status: 409 },
+};
+
+function translateMcpGatewayError(error: unknown): never {
+	if (error instanceof HttpInputError) throw error;
+	const code = error instanceof Error ? error.message : String(error);
+	const mapped = MCP_ERROR_MAP[code];
+	if (mapped) throw new HttpInputError(mapped.message, mapped.status);
+	throw error;
 }

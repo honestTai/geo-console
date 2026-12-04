@@ -14,10 +14,12 @@ import {
 	type Database,
 	decideAgentGate,
 	disableAgent,
+	evaluateKbCitationsFreshness,
 	failAgentTask,
 	ingestEvent,
 	registerAgent,
 	renewAgentTaskLease,
+	reviewKbNoteRevision,
 	revokeRunner,
 	routeEvent,
 	setMasterAgent,
@@ -262,56 +264,67 @@ export async function getAgentPlatformOverview(
 	const principal = await principalForIdentity(database, identity);
 	const orgId = principal.organizationId;
 	const projectFilter = principal.systemAdmin || principal.projects.all ? null : principal.projects.ids;
-	const [settings, agentCounts, runnerCounts, ruleCounts, taskCounts, gateCounts, missionCounts] = await Promise.all([
-		database.query<{ master_agent_id: string | null; master_agent_name: string | null; updated_at: string | null }>(
-			`SELECT s.master_agent_id, a.name AS master_agent_name, s.updated_at
+	const [settings, agentCounts, runnerCounts, ruleCounts, taskCounts, gateCounts, missionCounts, vaultCounts] =
+		await Promise.all([
+			database.query<{ master_agent_id: string | null; master_agent_name: string | null; updated_at: string | null }>(
+				`SELECT s.master_agent_id, a.name AS master_agent_name, s.updated_at
 			 FROM org_agent_settings s LEFT JOIN agents a ON a.id=s.master_agent_id
 			 WHERE s.organization_id=$1`,
-			[orgId],
-		),
-		database.query<{ status: string; count: number }>(
-			"SELECT status, count(*)::int AS count FROM agents WHERE organization_id=$1 GROUP BY status",
-			[orgId],
-		),
-		database.query<{ status: string; count: number }>(
-			"SELECT status, count(*)::int AS count FROM runners WHERE organization_id=$1 GROUP BY status",
-			[orgId],
-		),
-		database.query<{ enabled: boolean; count: number }>(
-			`SELECT enabled, count(*)::int AS count FROM (
+				[orgId],
+			),
+			database.query<{ status: string; count: number }>(
+				"SELECT status, count(*)::int AS count FROM agents WHERE organization_id=$1 GROUP BY status",
+				[orgId],
+			),
+			database.query<{ status: string; count: number }>(
+				"SELECT status, count(*)::int AS count FROM runners WHERE organization_id=$1 GROUP BY status",
+				[orgId],
+			),
+			database.query<{ enabled: boolean; count: number }>(
+				`SELECT enabled, count(*)::int AS count FROM (
 				SELECT DISTINCT ON (rule_key) rule_key, enabled FROM routing_rules
 				WHERE organization_id=$1 ORDER BY rule_key, version DESC
 			 ) latest GROUP BY enabled`,
-			[orgId],
-		),
-		database.query<{ status: string; count: number }>(
-			`SELECT t.status, count(*)::int AS count FROM agent_tasks t
+				[orgId],
+			),
+			database.query<{ status: string; count: number }>(
+				`SELECT t.status, count(*)::int AS count FROM agent_tasks t
 			 WHERE t.organization_id=$1
 			 AND (t.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=t.project_id AND p.deleted_at IS NULL))
 			 AND ($2::text[] IS NULL OR t.project_id IS NULL OR t.project_id=ANY($2::text[]))
 			 GROUP BY t.status`,
-			[orgId, projectFilter],
-		),
-		database.query<{ status: string; count: number }>(
-			`SELECT g.status, count(*)::int AS count FROM agent_gates g
+				[orgId, projectFilter],
+			),
+			database.query<{ status: string; count: number }>(
+				`SELECT g.status, count(*)::int AS count FROM agent_gates g
 			 WHERE g.organization_id=$1
 			 AND (g.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=g.project_id AND p.deleted_at IS NULL))
 			 AND ($2::text[] IS NULL OR g.project_id IS NULL OR g.project_id=ANY($2::text[]))
 			 GROUP BY g.status`,
-			[orgId, projectFilter],
-		),
-		database.query<{ status: string; count: number }>(
-			`SELECT m.status, count(*)::int AS count FROM missions m
+				[orgId, projectFilter],
+			),
+			database.query<{ status: string; count: number }>(
+				`SELECT m.status, count(*)::int AS count FROM missions m
 			 WHERE m.organization_id=$1
 			 AND (m.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=m.project_id AND p.deleted_at IS NULL))
 			 AND ($2::text[] IS NULL OR m.project_id IS NULL OR m.project_id=ANY($2::text[]))
 			 GROUP BY m.status`,
-			[orgId, projectFilter],
-		),
-	]);
+				[orgId, projectFilter],
+			),
+			database.query<{ approved_count: number; pending_rev_count: number }>(
+				`SELECT count(*) FILTER (WHERE n.status='approved')::int AS approved_count,
+				        count(*) FILTER (WHERE n.pending_revision_id IS NOT NULL)::int AS pending_rev_count
+				 FROM kb_notes n
+				 WHERE n.organization_id=$1
+				 AND (n.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=n.project_id AND p.deleted_at IS NULL))
+				 AND ($2::text[] IS NULL OR n.project_id IS NULL OR n.project_id=ANY($2::text[]))`,
+				[orgId, projectFilter],
+			),
+		]);
 	const byStatus = (rows: Array<{ status: string; count: number }>, status: string) =>
 		rows.find((row) => row.status === status)?.count ?? 0;
 	const master = settings.rows[0] ?? null;
+	const vaultStat = vaultCounts.rows[0] ?? { approved_count: 0, pending_rev_count: 0 };
 	return {
 		masterAgentId: master?.master_agent_id ?? null,
 		masterAgentName: master?.master_agent_name ?? null,
@@ -327,6 +340,8 @@ export async function getAgentPlatformOverview(
 				byStatus(missionCounts.rows, "planning") +
 				byStatus(missionCounts.rows, "awaiting_confirmation") +
 				byStatus(missionCounts.rows, "running"),
+			vaultNotes: vaultStat.approved_count,
+			pendingVaultRevisions: vaultStat.pending_rev_count,
 			pendingTasks: byStatus(taskCounts.rows, "pending"),
 			leasedTasks: byStatus(taskCounts.rows, "leased"),
 			completedTasks: byStatus(taskCounts.rows, "complete"),
@@ -979,7 +994,7 @@ export async function getPlatformTask(
 					[task.event_ids],
 				)
 			: Promise.resolve({ rows: [] as Record<string, unknown>[] }),
-		database.query<Record<string, unknown>>(
+		database.query<Record<string, unknown> & { citation_refs: string[] }>(
 			"SELECT id,run_id,kind,title,content,citation_refs,created_at FROM agent_task_artifacts WHERE task_id=$1 ORDER BY created_at ASC",
 			[taskId],
 		),
@@ -988,11 +1003,21 @@ export async function getPlatformTask(
 			[taskId],
 		),
 	]);
+	const artifacts = await Promise.all(
+		artifactsRes.rows.map(async (art) => {
+			const freshness = await evaluateKbCitationsFreshness(database, principal.organizationId, art.citation_refs ?? []);
+			return {
+				...art,
+				citations_stale: !freshness.allFresh,
+				stale_citation_ids: freshness.staleRevisionIds,
+			};
+		}),
+	);
 	return {
 		task,
 		runs: runsRes.rows,
 		events: eventsRes.rows,
-		artifacts: artifactsRes.rows,
+		artifacts,
 		toolCalls: toolCallsRes.rows,
 	};
 }
@@ -1219,8 +1244,8 @@ export async function decidePlatformGate(
 		async (tx, principal) => {
 			humanActorLabel(principal);
 			const gateRow = (
-				await tx.query<{ project_id: string | null }>(
-					"SELECT project_id FROM agent_gates WHERE id=$1 AND organization_id=$2",
+				await tx.query<{ project_id: string | null; category: string; payload: Record<string, unknown> }>(
+					"SELECT project_id,category,payload FROM agent_gates WHERE id=$1 AND organization_id=$2",
 					[gateId, organizationId],
 				)
 			).rows[0];
@@ -1234,6 +1259,20 @@ export async function decidePlatformGate(
 					note: data.note,
 					decidedByUserId: principal.userId,
 				});
+				if (
+					gateRow.category === "public_knowledge" &&
+					typeof gateRow.payload?.noteId === "string" &&
+					typeof gateRow.payload?.revision === "number"
+				) {
+					await reviewKbNoteRevision(tx, {
+						organizationId,
+						noteId: gateRow.payload.noteId,
+						revision: gateRow.payload.revision,
+						decision: data.decision === "approved" ? "approve_public" : "reject",
+						note: data.note,
+						decidedByUserId: principal.userId,
+					});
+				}
 				await recordPlatformAudit(
 					tx,
 					organizationId,

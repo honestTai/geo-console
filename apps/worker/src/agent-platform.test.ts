@@ -1,4 +1,4 @@
-import { migrateDatabase, openMemoryDatabase } from "@geo/core";
+import { enqueueDirectAgentTask, migrateDatabase, openMemoryDatabase } from "@geo/core";
 import { describe, expect, it } from "vitest";
 import {
 	addPlatformRoutingRule,
@@ -27,6 +27,13 @@ import {
 	revokePlatformRunner,
 	updatePlatformMasterAgent,
 } from "./agent-platform-service";
+import {
+	addPlatformVaultSchema,
+	exportRunnerVaultMirror,
+	getPlatformVaultNote,
+	listPlatformVaultNotes,
+	reviewPlatformVaultNote,
+} from "./agent-platform-vault";
 import { createUser } from "./auth";
 import { AccessDeniedError, authorizeRequest, findPolicy, loadPrincipal } from "./authorization";
 import { changeProjectLifecycle } from "./project-lifecycle";
@@ -59,6 +66,9 @@ async function setupTenants() {
 			"agent_platform.events.ingest",
 			"agent_platform.missions.manage",
 			"agent_platform.gates.decide",
+			"agent_platform.vault.manage",
+			"agent_platform.vault.approve",
+			"agent_platform.vault.schema",
 			"page.customers",
 			"project.archive",
 		],
@@ -109,6 +119,9 @@ async function setupTenants() {
 			"agent_platform.events.ingest",
 			"agent_platform.missions.manage",
 			"agent_platform.gates.decide",
+			"agent_platform.vault.manage",
+			"agent_platform.vault.approve",
+			"agent_platform.vault.schema",
 			"page.customers",
 			"project.archive",
 		],
@@ -808,4 +821,197 @@ describe("多 Agent 平台授权、API 与受控 MCP 网关 (P1b)", () => {
 			await db.close();
 		}
 	}, 20000);
+
+	it("P3 知识库 Vault 网关闭环：Agent 三档提案、写作引用校验、人工门禁联动批准及撤回使旧产出失效", async () => {
+		const { db, orgA, projectA1, adminA } = await setupTenants();
+		try {
+			const actor = { kind: "user", userId: adminA.id } as const;
+			await addPlatformVaultSchema(
+				db,
+				orgA.id,
+				{
+					projectId: projectA1.id,
+					directories: ["raw", "facts", "faq"],
+					namingRules: "小写连字符",
+					qualityRules: "公开引用须人工核准",
+				},
+				actor,
+			);
+
+			const kbAgent = await registerPlatformAgent(
+				db,
+				orgA.id,
+				{
+					name: "Vault 维护 Agent",
+					adapter: "acp",
+					command: ["node", "acp-kb.mjs"],
+					capabilities: ["kb.maintain"],
+					trustTier: "T2",
+				},
+				actor,
+			);
+			const writerAgent = await registerPlatformAgent(
+				db,
+				orgA.id,
+				{
+					name: "文稿撰写 Agent",
+					adapter: "acp",
+					command: ["node", "acp-writer.mjs"],
+					capabilities: ["write.article"],
+					trustTier: "T2",
+				},
+				actor,
+			);
+			await approvePlatformAgent(db, orgA.id, String(kbAgent.id), actor);
+			await approvePlatformAgent(db, orgA.id, String(writerAgent.id), actor);
+
+			const runner = await createPlatformRunner(
+				db,
+				orgA.id,
+				{ name: "Vault 节点", agentIds: [String(kbAgent.id), String(writerAgent.id)], maxConcurrency: 4 },
+				actor,
+			);
+
+			// 1. kb.maintain 任务领取后具备 `propose_kb_revision` 工具
+			const kbTaskId = await enqueueDirectAgentTask(db, {
+				organizationId: orgA.id,
+				projectId: projectA1.id,
+				capability: "kb.maintain",
+				skill: "vault-curate",
+				input: { goal: "整理产品事实" },
+			});
+			const kbClaim = await claimRunnerTaskWithLongPoll(db, `Bearer ${runner.token}`, { waitMs: 0, leaseSeconds: 60 });
+			expect(kbClaim.task?.taskId).toBe(kbTaskId);
+			expect(kbClaim.task?.mcpTools).toContain("propose_kb_revision");
+			const kbToken = kbClaim.task!.runToken;
+
+			// 中风险：内部笔记自动合并
+			const internalProp = await callRunnerMcpTool(db, `Bearer ${kbToken}`, {
+				toolCallId: "kb-1",
+				tool: "propose_kb_revision",
+				arguments: {
+					slug: "faq/internal-benchmark",
+					noteType: "faq",
+					title: "内部测试对比纪要",
+					contentMarkdown: "仅供内部排期参考。",
+					sources: [{ kind: "url", url: "https://customer.example/bench", note: "内网测试单" }],
+					usableForPublic: false,
+				},
+			});
+			expect(internalProp.result).toMatchObject({ riskTier: "medium", merged: true, usableForPublic: false });
+
+			// 高风险：对外产品事实进入待审并生成 public_knowledge 门禁
+			const publicProp = await callRunnerMcpTool(db, `Bearer ${kbToken}`, {
+				toolCallId: "kb-2",
+				tool: "propose_kb_revision",
+				arguments: {
+					slug: "facts/sla-9999",
+					noteType: "product",
+					title: "企业版服务可用性承诺",
+					contentMarkdown: "企业版合同承诺可用性 99.99%，关联 [[faq/internal-benchmark]]。",
+					sources: [{ kind: "url", url: "https://customer.example/sla", note: "官网服务协议" }],
+					usableForPublic: true,
+				},
+			});
+			expect(publicProp.result).toMatchObject({ riskTier: "high", merged: false, usableForPublic: false });
+			const highNoteId = String(publicProp.result.noteId);
+			const highRevisionId = String(publicProp.result.revisionId);
+			const highGateId = String(publicProp.result.gateId);
+
+			await completeRunnerTask(db, `Bearer ${runner.token}`, kbTaskId, { output: { ok: true } });
+
+			// 2. write.article 任务：禁止调用 propose_kb_revision，且禁止引用尚未人工批准对外使用的修订
+			const writeTaskId = await enqueueDirectAgentTask(db, {
+				organizationId: orgA.id,
+				projectId: projectA1.id,
+				capability: "write.article",
+				skill: "sla-article",
+				input: { topic: "SLA 说明" },
+			});
+			const writeClaim = await claimRunnerTaskWithLongPoll(db, `Bearer ${runner.token}`, {
+				waitMs: 0,
+				leaseSeconds: 60,
+			});
+			expect(writeClaim.task?.taskId).toBe(writeTaskId);
+			expect(writeClaim.task?.mcpTools).not.toContain("propose_kb_revision");
+			const writeToken = writeClaim.task!.runToken;
+
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${writeToken}`, {
+					toolCallId: "wr-illegal-kb",
+					tool: "propose_kb_revision",
+					arguments: {
+						slug: "facts/hack",
+						noteType: "index",
+						title: "越权改库",
+						contentMarkdown: "不应成功",
+					},
+				}),
+			).rejects.toMatchObject({ status: 403 });
+
+			await expect(
+				callRunnerMcpTool(db, `Bearer ${writeToken}`, {
+					toolCallId: "wr-unapproved-cite",
+					tool: "submit_task_artifact",
+					arguments: {
+						kind: "article_draft",
+						title: "未获批引用文稿",
+						content: { markdown: "引用未审资料" },
+						citationRefs: [highRevisionId],
+					},
+				}),
+			).rejects.toMatchObject({ status: 409 });
+
+			// 3. 人工在门禁待办批准该 public_knowledge 门禁 -> 同步激活 Vault 笔记 usable_for_public=true
+			await decidePlatformGate(db, orgA.id, highGateId, { decision: "approved", note: "法务已核对 SLA 条款" }, actor);
+			const noteAfterGate = await getPlatformVaultNote(db, { id: adminA.id, organizationId: orgA.id }, highNoteId);
+			expect(noteAfterGate.note.usable_for_public).toBe(true);
+
+			// Runner 导出只读镜像可读取到已批准笔记
+			const exported = await exportRunnerVaultMirror(db, `Bearer ${runner.token}`, projectA1.id);
+			expect(exported.snapshot.files.some((f) => f.relativePath === "facts/sla-9999.md")).toBe(true);
+
+			// 写作 Agent 读取 Vault 全文检索结果并正式提交带引用文稿
+			const readRes = await callRunnerMcpTool(db, `Bearer ${writeToken}`, {
+				toolCallId: "wr-read-kb",
+				tool: "read_knowledge",
+				arguments: { query: "99.99", usableForPublicOnly: true },
+			});
+			expect((readRes.result.vaultNotes as unknown[]).length).toBe(1);
+
+			await callRunnerMcpTool(db, `Bearer ${writeToken}`, {
+				toolCallId: "wr-submit-ok",
+				tool: "submit_task_artifact",
+				arguments: {
+					kind: "article_draft",
+					title: "企业版 SLA 官方解读初稿",
+					content: { markdown: "# SLA 99.99%" },
+					citationRefs: [highRevisionId],
+				},
+			});
+			await completeRunnerTask(db, `Bearer ${runner.token}`, writeTaskId, { output: { done: true } });
+
+			const taskBeforeWithdraw = await getPlatformTask(db, { id: adminA.id, organizationId: orgA.id }, writeTaskId);
+			expect(taskBeforeWithdraw.artifacts[0]?.citations_stale).toBe(false);
+
+			// 4. 人工撤回该 Vault 笔记 -> 之前引用它的文稿产出立即标记 citations_stale=true！
+			await reviewPlatformVaultNote(
+				db,
+				orgA.id,
+				highNoteId,
+				{ revision: 1, decision: "withdraw", note: "SLA 条款升级修订中，暂停对外引用" },
+				actor,
+			);
+			const taskAfterWithdraw = await getPlatformTask(db, { id: adminA.id, organizationId: orgA.id }, writeTaskId);
+			expect(taskAfterWithdraw.artifacts[0]?.citations_stale).toBe(true);
+			expect(taskAfterWithdraw.artifacts[0]?.stale_citation_ids).toEqual([highRevisionId]);
+
+			const listRes = await listPlatformVaultNotes(db, { id: adminA.id, organizationId: orgA.id }, page, {
+				projectId: projectA1.id,
+			});
+			expect(listRes.total).toBe(2);
+		} finally {
+			await db.close();
+		}
+	}, 25000);
 });

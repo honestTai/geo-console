@@ -30,6 +30,17 @@ import {
 	revokePlatformRunner,
 	updatePlatformMasterAgent,
 } from "./agent-platform-service";
+import {
+	addPlatformVaultSchema,
+	exportPlatformVaultMirror,
+	exportRunnerVaultMirror,
+	getPlatformVaultNote,
+	getPlatformVaultSchema,
+	listPlatformVaultNotes,
+	reviewPlatformVaultNote,
+	rollbackPlatformVaultNote,
+	savePlatformVaultNote,
+} from "./agent-platform-vault";
 import type { Identity } from "./auth";
 import { actorFromIdentity } from "./authorization";
 import { routeMatch } from "./http-routes";
@@ -91,6 +102,13 @@ export async function handleRunnerRoutes(
 		const body = await readJson(request, 256 * 1024);
 		const result = await callRunnerMcpTool(database, authHeader, body);
 		json(response, 200, { result: result.result, replayed: result.replayed });
+		return { handled: true, organizationId: result.organizationId };
+	}
+
+	if (path === "/api/runner/v1/vault/export" && method === "GET") {
+		const url = new URL(request.url ?? path, "http://localhost");
+		const result = await exportRunnerVaultMirror(database, authHeader, url.searchParams.get("projectId"));
+		json(response, 200, result.snapshot);
 		return { handled: true, organizationId: result.organizationId };
 	}
 
@@ -310,6 +328,99 @@ export async function handleAgentPlatformRoutes(
 
 	if (path === "/api/agent-platform/decisions" && method === "GET") {
 		json(response, 200, await listPlatformDecisions(database, identity, parsePagination(url)));
+		return true;
+	}
+
+	if (path === "/api/agent-platform/vault/notes") {
+		if (method === "GET") {
+			json(
+				response,
+				200,
+				await listPlatformVaultNotes(database, identity, parsePagination(url), {
+					projectId: url.searchParams.get("projectId"),
+					layer: url.searchParams.get("layer"),
+					noteType: url.searchParams.get("noteType"),
+					status: url.searchParams.get("status"),
+					usableForPublicOnly: url.searchParams.get("usableForPublicOnly") === "true",
+				}),
+			);
+			return true;
+		}
+		if (method === "POST") {
+			json(
+				response,
+				201,
+				await savePlatformVaultNote(
+					database,
+					identity.organizationId,
+					null,
+					await readJson(request, 256 * 1024),
+					actor,
+				),
+			);
+			return true;
+		}
+	}
+
+	const vaultNoteRoute = routeMatch(
+		path,
+		/^\/api\/agent-platform\/vault\/notes\/([^/]+)(?:\/(revisions|review|rollback))?$/,
+	);
+	if (vaultNoteRoute) {
+		const [noteId, action] = vaultNoteRoute;
+		if (method === "GET" && !action) {
+			json(response, 200, await getPlatformVaultNote(database, identity, noteId));
+			return true;
+		}
+		if (method === "POST" && action === "revisions") {
+			json(
+				response,
+				200,
+				await savePlatformVaultNote(
+					database,
+					identity.organizationId,
+					noteId,
+					await readJson(request, 256 * 1024),
+					actor,
+				),
+			);
+			return true;
+		}
+		if (method === "POST" && action === "review") {
+			json(
+				response,
+				200,
+				await reviewPlatformVaultNote(database, identity.organizationId, noteId, await readJson(request), actor),
+			);
+			return true;
+		}
+		if (method === "POST" && action === "rollback") {
+			json(
+				response,
+				200,
+				await rollbackPlatformVaultNote(database, identity.organizationId, noteId, await readJson(request), actor),
+			);
+			return true;
+		}
+	}
+
+	if (path === "/api/agent-platform/vault/schema") {
+		if (method === "GET") {
+			json(response, 200, await getPlatformVaultSchema(database, identity, url.searchParams.get("projectId")));
+			return true;
+		}
+		if (method === "POST") {
+			json(
+				response,
+				201,
+				await addPlatformVaultSchema(database, identity.organizationId, await readJson(request), actor),
+			);
+			return true;
+		}
+	}
+
+	if (path === "/api/agent-platform/vault/export" && method === "GET") {
+		json(response, 200, await exportPlatformVaultMirror(database, identity, url.searchParams.get("projectId")));
 		return true;
 	}
 
