@@ -1,10 +1,26 @@
-import type { Database } from "@geo/core";
+import { AGENT_BROWSER_ADAPTER_VERSION, browserPlatformIds, type Database } from "@geo/core";
 import { ADAPTER_VERSION } from "@geo/search-providers";
 import { HttpInputError, parseJsonColumn } from "./utils";
 
+const browserPlatformSet = new Set<string>(browserPlatformIds);
+
 export function captureContractCurrent(value: unknown): boolean {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-	const providers = (value as { providers?: unknown }).providers;
+	const record = value as {
+		captureMode?: unknown;
+		platforms?: unknown;
+		browserCapture?: { adapterVersion?: unknown } | null;
+		providers?: unknown;
+	};
+	if (record.captureMode === "agent_browser") {
+		return (
+			record.browserCapture?.adapterVersion === AGENT_BROWSER_ADAPTER_VERSION &&
+			Array.isArray(record.platforms) &&
+			record.platforms.length > 0 &&
+			record.platforms.every((platform) => typeof platform === "string" && browserPlatformSet.has(platform))
+		);
+	}
+	const providers = record.providers;
 	return (
 		Array.isArray(providers) &&
 		providers.length > 0 &&

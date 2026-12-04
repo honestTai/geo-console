@@ -16,7 +16,7 @@ describe("@geo/mcp-server", () => {
 		const catalogNames = GEO_MCP_TOOLS.map((t) => t.name).sort();
 		const handlerNames = Object.keys(TOOL_HANDLERS).sort();
 		expect(catalogNames).toEqual(handlerNames);
-		expect(catalogNames.length).toBeGreaterThanOrEqual(35);
+		expect(catalogNames.length).toBeGreaterThanOrEqual(45);
 
 		// Safety invariant: MCP must never expose gate/draft/comment self-approval tools.
 		for (const name of catalogNames) {
@@ -85,7 +85,49 @@ describe("@geo/mcp-server", () => {
 
 		await call("geo_system_health");
 		await call("geo_create_project", { name: "Acme", region: "CN", language: "zh-CN" });
-		await call("geo_create_capture_batch", { projectId: "p1", kind: "baseline", platforms: ["deepseek_api"] });
+		await call("geo_create_capture_batch", {
+			projectId: "p1",
+			kind: "quick_audit",
+			captureMode: "agent_browser",
+			platforms: ["deepseek_web"],
+		});
+		await call("geo_browser_platforms", { action: "list" });
+		await call("geo_browser_platforms", {
+			action: "configure",
+			platform: "deepseek_web",
+			maxConcurrency: 1,
+			minIntervalSeconds: 10,
+		});
+		await call("geo_claim_browser_capture", { projectId: "p1", workerId: "w1" });
+		await call("geo_release_browser_capture", { jobId: "j1", workerId: "w1" });
+		await call("geo_submit_batch_capture", {
+			batchId: "b1",
+			jobId: "j1",
+			status: "complete",
+			answerText: "测试回答",
+			domSummaryHash: "hash-1",
+		});
+		await call("geo_submit_semantic_judgments", {
+			batchId: "b1",
+			observations: [
+				{
+					captureId: "c1",
+					observation: { answerIntent: "informational", hasExplicitRecommendationList: false, brandSignals: [] },
+				},
+			],
+		});
+		await call("geo_submit_agent_draft", {
+			projectId: "p1",
+			purpose: "diagnosis",
+			batchId: "b1",
+			evidenceIds: ["c1"],
+			draft: { summary: "ok", findings: [] },
+		});
+		await call("geo_submit_website_audit", {
+			projectId: "p1",
+			requestedUrl: "https://example.com",
+			checks: [{ id: "title", label: "标题", status: "pass", detail: "正常" }],
+		});
 		await call("geo_browser_capture", {
 			action: "submit",
 			projectId: "p1",

@@ -1,11 +1,30 @@
 export type ProviderId = "deepseek_api" | "kimi_api" | "doubao_api" | "qwen_api" | "yuanbao_hunyuan";
 export const providerIds: ProviderId[] = ["deepseek_api", "kimi_api", "doubao_api", "qwen_api", "yuanbao_hunyuan"];
+export type BrowserPlatformId =
+	| "deepseek_web"
+	| "kimi_web"
+	| "doubao_web"
+	| "qwen_web"
+	| "yuanbao_web"
+	| "chatgpt_web"
+	| "perplexity_web"
+	| "claude_web"
+	| "gemini_web";
 export const providerLabels: Record<string, string> = {
 	deepseek_api: "DeepSeek 联网 API",
 	kimi_api: "Kimi 联网 API",
 	doubao_api: "豆包・火山方舟联网 API",
 	qwen_api: "通义千问・DashScope 联网 API",
 	yuanbao_hunyuan: "元宝搜索源 + 混元合成",
+	deepseek_web: "DeepSeek 网页端",
+	kimi_web: "Kimi 网页端",
+	doubao_web: "豆包网页端",
+	qwen_web: "通义千问网页端",
+	yuanbao_web: "腾讯元宝网页端",
+	chatgpt_web: "ChatGPT 网页端",
+	perplexity_web: "Perplexity 网页端",
+	claude_web: "Claude 网页端",
+	gemini_web: "Gemini 网页端",
 	deepseek: "DeepSeek 历史消费端",
 	kimi: "Kimi 历史消费端",
 };
@@ -252,8 +271,8 @@ export type Source = { url: string; domain: string; title: string | null; positi
 export type Capture = {
 	captureId: string;
 	prompt: string;
-	engine: ProviderId | "deepseek" | "kimi";
-	captureMode: "consumer_surface" | "llm_search_api";
+	engine: ProviderId | BrowserPlatformId | "deepseek" | "kimi";
+	captureMode: "consumer_surface" | "llm_search_api" | "agent_browser";
 	attempt: number;
 	status: string;
 	answerText: string | null;
@@ -671,6 +690,8 @@ export type ReportShare = {
 export type ReportWorkflowState =
 	| "analysis_pending"
 	| "analysis_unavailable"
+	| "awaiting_mcp_narrative"
+	| "awaiting_mcp_quality"
 	| "narrative_queued"
 	| "narrative_running"
 	| "narrative_approval"
@@ -762,6 +783,8 @@ export type McpWorkspaceInfo = {
 	apiOrigin: string;
 	authMode: "local_bypass" | "api_token_or_login" | "admin_login";
 	apiTokenConfigured: boolean;
+	zeroKeyReady?: boolean;
+	browserPlatforms?: string[];
 	configuredProviders: string[];
 	analysisConfigured: boolean;
 	projectCount: number;

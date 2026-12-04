@@ -44,9 +44,87 @@ export const captureStatus = pgEnum("capture_status", [
 
 export const searchProviderIds = ["deepseek_api", "kimi_api", "doubao_api", "qwen_api", "yuanbao_hunyuan"] as const;
 export type SearchProviderId = (typeof searchProviderIds)[number];
+export const browserPlatformIds = [
+	"deepseek_web",
+	"kimi_web",
+	"doubao_web",
+	"qwen_web",
+	"yuanbao_web",
+	"chatgpt_web",
+	"perplexity_web",
+	"claude_web",
+	"gemini_web",
+] as const;
+export type BrowserPlatformId = (typeof browserPlatformIds)[number];
+export const AGENT_BROWSER_ADAPTER_VERSION = "agent-browser.v1";
+
+export type BrowserPlatformMeta = {
+	id: BrowserPlatformId;
+	label: string;
+	url: string;
+	disclosure: string;
+};
+
+export const browserPlatformDefinitions: Readonly<Record<BrowserPlatformId, BrowserPlatformMeta>> = {
+	deepseek_web: {
+		id: "deepseek_web",
+		label: "DeepSeek 网页端",
+		url: "https://chat.deepseek.com",
+		disclosure: "本地浏览器子智能体访问 DeepSeek 网页端真实采集，与云端 API 口径严格分离。",
+	},
+	kimi_web: {
+		id: "kimi_web",
+		label: "Kimi 网页端",
+		url: "https://www.kimi.com",
+		disclosure: "本地浏览器子智能体访问 Kimi 网页端真实采集，与云端 API 口径严格分离。",
+	},
+	doubao_web: {
+		id: "doubao_web",
+		label: "豆包网页端",
+		url: "https://www.doubao.com/chat/",
+		disclosure: "本地浏览器子智能体访问豆包网页端真实采集，与云端 API 口径严格分离。",
+	},
+	qwen_web: {
+		id: "qwen_web",
+		label: "通义千问网页端",
+		url: "https://tongyi.aliyun.com/qianwen/",
+		disclosure: "本地浏览器子智能体访问通义千问网页端真实采集，与云端 API 口径严格分离。",
+	},
+	yuanbao_web: {
+		id: "yuanbao_web",
+		label: "腾讯元宝网页端",
+		url: "https://yuanbao.tencent.com",
+		disclosure: "本地浏览器子智能体访问腾讯元宝网页端真实采集，与元宝搜索源 + 混元 API 口径严格分离。",
+	},
+	chatgpt_web: {
+		id: "chatgpt_web",
+		label: "ChatGPT 网页端",
+		url: "https://chatgpt.com",
+		disclosure: "本地浏览器子智能体访问 ChatGPT 网页端真实采集。",
+	},
+	perplexity_web: {
+		id: "perplexity_web",
+		label: "Perplexity 网页端",
+		url: "https://www.perplexity.ai",
+		disclosure: "本地浏览器子智能体访问 Perplexity 网页端真实采集。",
+	},
+	claude_web: {
+		id: "claude_web",
+		label: "Claude 网页端",
+		url: "https://claude.ai",
+		disclosure: "本地浏览器子智能体访问 Claude 网页端真实采集。",
+	},
+	gemini_web: {
+		id: "gemini_web",
+		label: "Gemini 网页端",
+		url: "https://gemini.google.com",
+		disclosure: "本地浏览器子智能体访问 Gemini 网页端真实采集。",
+	},
+};
+
 export type LegacyConsumerSurface = "deepseek" | "kimi";
-export type CapturePlatform = SearchProviderId | LegacyConsumerSurface;
-export type CaptureMode = "consumer_surface" | "llm_search_api";
+export type CapturePlatform = SearchProviderId | BrowserPlatformId | LegacyConsumerSurface;
+export type CaptureMode = "consumer_surface" | "llm_search_api" | "agent_browser";
 export type CapabilityVisibility = "available" | "partial" | "unavailable";
 
 export const organizations = pgTable("organizations", {
@@ -288,10 +366,16 @@ export type FrozenBatchConfig = {
 	}>;
 	platforms: CapturePlatform[];
 	repeats: number;
+	captureMode?: "llm_search_api" | "agent_browser";
 	collectorVersion?: string;
 	runnerVersion?: string;
 	samplingMode?: "quick" | "formal";
 	executionWindows?: string[];
+	browserCapture?: {
+		accountCategory: "anonymous" | "logged_in_user";
+		sessionIsolation: "fresh_isolated_context";
+		adapterVersion: string;
+	};
 	providers?: Array<{
 		id: SearchProviderId;
 		endpoint?: string;
@@ -2390,5 +2474,14 @@ export const publicationVerifications = pgTable("publication_verifications", {
 	nonCausalDisclosure: text("non_causal_disclosure").notNull(),
 	triggeredBy: jsonb("triggered_by").$type<Record<string, unknown>>().notNull(),
 	createdAt,
+	updatedAt,
+});
+
+export const browserPlatformPolicies = pgTable("browser_platform_policies", {
+	platform: text("platform").$type<BrowserPlatformId>().primaryKey(),
+	maxConcurrency: integer("max_concurrency").notNull().default(1),
+	minIntervalSeconds: integer("min_interval_seconds").notNull().default(10),
+	dailyCap: integer("daily_cap").notNull().default(200),
+	lastDispatchedAt: timestamp("last_dispatched_at", { withTimezone: true }),
 	updatedAt,
 });

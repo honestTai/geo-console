@@ -22,14 +22,14 @@ description: Develop or review GEO Console application code, including the Web/A
 
 - 使用 Node.js 24、`corepack pnpm` 和 workspace 依赖；不得绕过 `pnpm-workspace.yaml` 的供应链限制。
 - 运行时代码必须适用于任意客户和行业。不得加入 Mock 回答、Seed 指标、示例公司或行业默认值；测试夹具必须明确只存在于测试中。
-- 新采集只写 `geo.query-capture.v2` / `llm_search_api`。旧 `consumer_surface` v1 证据只读，不能和 v2 批次或趋势混算。
+- 新采集写入 `geo.query-capture.v2`（互斥支持 `agent_browser` 9 大 AI 网页端零 Key 子智能体采集与 `llm_search_api` 5 大云端联网 API 采集，两者严禁混入同一冻结批次或跨口径趋势比较）。旧 `consumer_surface` v1 证据只读，不能和 v2 批次或趋势混算。
 - `query_captures`、Provider 原始响应、网页快照和报告快照是证据。只追加，不覆盖或“修正”；重新解析只生成派生结果或新批次。
 - 批次创建时冻结客户、竞品、Prompt、平台、重复次数、时间窗及完整 Provider 契约。复测必须逐字段复用正式基线 `config`；任何配置变化都创建新基线。
 - Provider 失败必须保留为该 Provider 的真实状态，不得切换模型、平台或用合成结果补齐。来源或 Fan-out 不可见时保留 `unavailable`，不是空数组代表的 0。
 - 指标仅使用 V2 MetricSnapshot：原子语义必须经原文与品牌白名单校验，先问题等权再达标平台等权。采集/解析/问题覆盖独立，正式漂移必须有共同问题配对区间；禁止 V1 首次提及排名回退，未知费用保持 `null`。实现细节见 `references/domain-contracts.md` 与 `docs/visibility-measurement-v2.md`。
 - 完整回答辅助解读独立于正式指标：只追加 `answer_analysis` 运行/尝试，按需收费，全文片段与品牌归属校验，不能把辅助情感/理由写回正式排名。Python 仅离线评测，不给业务 Agent 任意代码执行能力；见 `docs/answer-analysis.md`。
 - 授权扩展统一使用 `packages/authorization` 和 Worker `authorization/`；单 SQL 主体、credential_version 会话、显式异步执行者及逐工具策略不得绕过，细节见 `docs/rbac-v2.md`。
-- 开源版采用单工作区单管理员 + 客户项目隔离 + 本地 MCP 优先架构（迁移 `0037` 移除多租户，迁移 `0038` 移除 RBAC/成员管理并补充 P4–P5 直连与 `/api/mcp/info`）；所有资源与证据继续由 `authorization/resources.ts` 与数据库触发器按 `project_id` 严格隔离，前端通过 `DashboardModeContext` 收敛为极致只读 Dashboard（仅保留看数、查证据/报告、人工审批与密钥配置），创建/配置/采集均由本地 Agent 调用 `apps/mcp-server` 完成。
+- 开源版采用「纯 MCP 零 Key 优先 + 单工作区单管理员 + 客户项目隔离 + 只读审批 Dashboard」架构（迁移 `0037` 移除多租户，迁移 `0038` 移除 RBAC/成员管理并新增 `apps/mcp-server`，迁移 `0039` 新增 `agent_browser` 正式批次、跨客户按平台并发租约 `browser_platform_policies` 与零 Key 语义/草稿/官网审计写回，共 46 个 MCP 工具）；云端搜索 API 与 HRouter 降级为可选高级项，所有资源与证据继续由 `authorization/resources.ts` 与数据库触发器按 `project_id` 严格隔离，高风险审批（门禁、Vault 对外事实、Agent 草稿与对外评论）一律保留在 Dashboard「审批中心」，MCP 严禁自批。
 - HRouter Agent 只能读取当前项目的领域数据并提交待审批结构化草稿。不得增加 Bash、任意文件、任意 SQL 或开放 HTTP；审批时重新校验证据、Prompt、任务和项目归属。
 - 网站抓取必须继续阻止私网、Loopback、非 HTTP(S) 和重定向后的内网目标。抓取失败表示证据不足，不能推断页面没有内容。
 - 官网为选填；后补资料不改冻结批次。额度耗尽只收尾本批次该平台未执行任务，不改已有证据。官网审计源文件/截图/报告必须追加、可按项目授权打开；人工与 Agent 使用同一受控管线，不开放任意浏览器/HTTP 工具。详细预算和发布边界见 `docs/website-audit-and-capture-recovery.md`。

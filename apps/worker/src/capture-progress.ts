@@ -30,7 +30,7 @@ export async function captureProgress(database: Database, batchId: string) {
 	 count(*) FILTER(WHERE status='complete')::int AS completed,
 	 count(*) FILTER(WHERE status='failed')::int AS failed,
 	 min(available_at) FILTER(WHERE status='pending') AS next_at
-	 FROM jobs WHERE type='capture' AND payload->>'batchId'=$1`,
+	 FROM jobs WHERE type IN ('capture','browser_capture') AND payload->>'batchId'=$1`,
 			[batchId],
 		)
 	).rows[0];

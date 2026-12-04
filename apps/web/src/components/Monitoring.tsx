@@ -704,7 +704,7 @@ export function Monitoring({
 					{project.batches.length === 0 ? (
 						<Empty
 							title="还没有采集批次"
-							detail="先在平台设置中配置并启用至少一个联网 API，再运行售前快审或正式基线。"
+							detail="通过本地 MCP 发起零 Key 浏览器采集批次（agent_browser），或按需在「密钥与模型」配置云端联网 API 后启动监测。"
 						/>
 					) : (
 						<>

@@ -542,7 +542,11 @@ function RawEvidencePanel({ capture }: { capture: Capture }) {
 					rel="noreferrer"
 				>
 					<IconFileText size={16} />
-					{capture.captureMode === "llm_search_api" ? "查看原始 API 响应" : "查看历史页面截图"}
+					{capture.captureMode === "llm_search_api"
+						? "查看原始 API 响应"
+						: capture.captureMode === "agent_browser"
+							? "查看浏览器采样原始证据"
+							: "查看历史页面截图"}
 				</a>
 			)}
 		</>

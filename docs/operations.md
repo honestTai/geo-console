@@ -1,5 +1,9 @@
 # 运行与故障处理
 
+## 纯 MCP 零 Key 模式与浏览器批次并发租约（迁移 `0039`）
+
+迁移 `0039_zero_key_mcp_browser_batches.sql` 新增 `browser_platform_policies` 表及 8 条零 Key MCP 路由策略。本机及远端默认零 Key 就绪（无需填写任何搜索平台 API Key 或 HRouter Key 即可通过 `apps/mcp-server` 跑完整 GEO 闭环）；若多客户并行执行 `agent_browser` 浏览器采样时 `geo_claim_browser_capture` 返回 `platform_busy` / `platform_cooldown` / `daily_cap_reached`，属正常的跨客户平台风控限流保护，按返回的 `retryAfterSeconds` 等待或经 `geo_browser_platforms(action="configure")` 审慎调整即可。子智能体掉线导致 `browser_capture` 租约卡住时，下一次 `claim` 自动回收过期租约（默认 5 分钟），或由 `geo_release_browser_capture` 显式释放。若服务端受控官网抓取返回 HTTP 400「不能抓取本机、内网或保留地址」，先检查本机代理是否开启 TUN Fake-IP（将目标域名解析至 `198.18.0.0/15`）：可把域名加入代理 `fake-ip-filter`，或由浏览器子智能体实测后通过 `geo_submit_website_audit` 提交官网证据。
+
 ## 单管理员鉴权、本地 MCP 与只读 Dashboard（迁移 `0038`）
 
 迁移 `0038_single_admin_dashboard_mcp.sql` 移除全部 `/api/rbac/*` 与 `/api/users*` 路由策略，并停用历史非管理员账号；所有业务读写均以单工作区管理员（本机开发零配置免登、远端单口令登录或 `GEO_API_TOKEN` Bearer 令牌）按客户 `project_id` 隔离执行。排查本地 MCP（`apps/mcp-server`）调用失败时：先确认 `curl -fsS http://127.0.0.1:3010/api/health` 正常、远端环境已正确设置 `GEO_API_TOKEN`（≥16 位）或管理员凭据；若遇到 409 检查客户是否已封档（只读）或草稿/回执是否尚未在 Dashboard「审批中心」人工批准。

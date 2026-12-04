@@ -958,17 +958,21 @@ export function Report({ project }: { project: Project }) {
 			? "等待回答分析"
 			: workflowState === "analysis_unavailable"
 				? "证据不足"
-				: awaitingApproval
-					? "等待人工审批"
-					: hasActiveAgentRuns
-						? "HRouter Agent 处理中"
-						: reportReady
-							? "生成新报告版本"
-							: qualityBlocked
-								? "质检未通过 · 重新生成叙述"
-								: approvedNarrative && !approvedQuality
-									? "继续质量检查"
-									: "生成并校验报告";
+				: workflowState === "awaiting_mcp_narrative"
+					? "等待本地 MCP 提交报告叙述"
+					: workflowState === "awaiting_mcp_quality"
+						? "等待本地 MCP 提交质量检查"
+						: awaitingApproval
+							? "等待人工审批"
+							: hasActiveAgentRuns
+								? "HRouter Agent 处理中"
+								: reportReady
+									? "生成新报告版本"
+									: qualityBlocked
+										? "质检未通过 · 重新生成叙述"
+										: approvedNarrative && !approvedQuality
+											? "继续质量检查"
+											: "生成并校验报告";
 	const deliveryMenuItems = [
 		canGenerate
 			? {

@@ -383,6 +383,36 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
 		const { projectId, ...body } = args;
 		return client.request("POST", `/api/projects/${enc(reqStr.parse(projectId))}/batches`, { body });
 	},
+	geo_browser_platforms: (client, args) => {
+		const action = z.enum(["list", "configure"]).parse(args.action);
+		if (action === "list") return client.request("GET", "/api/agent-platform/browser-batches/platforms");
+		const platform = reqStr.parse(args.platform);
+		const body: Record<string, unknown> = {};
+		if (typeof args.maxConcurrency === "number") body.maxConcurrency = args.maxConcurrency;
+		if (typeof args.minIntervalSeconds === "number") body.minIntervalSeconds = args.minIntervalSeconds;
+		if (typeof args.dailyCap === "number") body.dailyCap = args.dailyCap;
+		return client.request("PUT", `/api/agent-platform/browser-batches/platforms/${enc(platform)}`, { body });
+	},
+	geo_claim_browser_capture: (client, args) =>
+		client.request("POST", "/api/agent-platform/browser-batches/claim", { body: args }),
+	geo_release_browser_capture: (client, args) =>
+		client.request("POST", "/api/agent-platform/browser-batches/release", { body: args }),
+	geo_submit_batch_capture: (client, args) => {
+		const { batchId, ...body } = args;
+		return client.request("POST", `/api/batches/${enc(reqStr.parse(batchId))}/browser-captures`, { body });
+	},
+	geo_submit_semantic_judgments: (client, args) => {
+		const { batchId, ...body } = args;
+		return client.request("POST", `/api/batches/${enc(reqStr.parse(batchId))}/semantic-observations`, { body });
+	},
+	geo_submit_agent_draft: (client, args) => {
+		const { projectId, ...body } = args;
+		return client.request("POST", `/api/projects/${enc(reqStr.parse(projectId))}/agent-runs/submit-draft`, { body });
+	},
+	geo_submit_website_audit: (client, args) => {
+		const { projectId, ...body } = args;
+		return client.request("POST", `/api/projects/${enc(reqStr.parse(projectId))}/audit/agent-submit`, { body });
+	},
 	geo_get_batch: (client, args) => client.request("GET", `/api/batches/${enc(reqStr.parse(args.batchId))}`),
 	geo_get_project_trends: (client, args) => {
 		const projectId = reqStr.parse(args.projectId);

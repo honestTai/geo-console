@@ -2,7 +2,18 @@ import { z } from "zod";
 
 export const legacyConsumerSurfaceSchema = z.enum(["deepseek", "kimi"]);
 export const searchProviderSchema = z.enum(["deepseek_api", "kimi_api", "doubao_api", "qwen_api", "yuanbao_hunyuan"]);
-export const engineSurfaceSchema = z.union([legacyConsumerSurfaceSchema, searchProviderSchema]);
+export const browserPlatformSchema = z.enum([
+	"deepseek_web",
+	"kimi_web",
+	"doubao_web",
+	"qwen_web",
+	"yuanbao_web",
+	"chatgpt_web",
+	"perplexity_web",
+	"claude_web",
+	"gemini_web",
+]);
+export const engineSurfaceSchema = z.union([legacyConsumerSurfaceSchema, searchProviderSchema, browserPlatformSchema]);
 
 export const captureStatusSchema = z.enum([
 	"complete",
@@ -131,8 +142,8 @@ const queryCaptureV2BaseSchema = z.object({
 	projectId: z.string().min(1),
 	promptId: z.string().min(1),
 	prompt: z.string().trim().min(1),
-	engine: searchProviderSchema,
-	captureMode: z.literal("llm_search_api"),
+	engine: z.union([searchProviderSchema, browserPlatformSchema]),
+	captureMode: z.enum(["llm_search_api", "agent_browser"]),
 	attempt: z.int().positive(),
 	capturedAt: z.iso.datetime(),
 	locale: z.string().min(2),
@@ -171,6 +182,20 @@ export const queryCaptureV2Schema = queryCaptureV2BaseSchema.superRefine((captur
 	if (capture.status !== "complete" && capture.failureCode === null) {
 		context.addIssue({ code: "custom", message: "非完整采集必须说明失败原因", path: ["failureCode"] });
 	}
+	if (capture.captureMode === "llm_search_api" && !searchProviderSchema.safeParse(capture.engine).success) {
+		context.addIssue({
+			code: "custom",
+			message: "云端联网 API 采集必须使用云端 API 平台标识",
+			path: ["engine"],
+		});
+	}
+	if (capture.captureMode === "agent_browser" && !browserPlatformSchema.safeParse(capture.engine).success) {
+		context.addIssue({
+			code: "custom",
+			message: "浏览器子智能体采集必须使用网页端平台标识（*_web），不得与云端 API 口径混写",
+			path: ["engine"],
+		});
+	}
 	if (capture.engine === "yuanbao_hunyuan" && capture.protocol !== "yuanbao-search+hunyuan-synthesis") {
 		context.addIssue({
 			code: "custom",
@@ -193,6 +218,7 @@ export const runArtifactSchema = z.object({
 
 export type EngineSurface = z.infer<typeof engineSurfaceSchema>;
 export type SearchProvider = z.infer<typeof searchProviderSchema>;
+export type BrowserPlatform = z.infer<typeof browserPlatformSchema>;
 export type CaptureStatus = z.infer<typeof captureStatusSchema>;
 export type CaptureFailureCode = z.infer<typeof captureFailureCodeSchema>;
 export type CitationSource = z.infer<typeof citationSourceSchema>;

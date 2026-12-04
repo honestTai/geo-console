@@ -36,7 +36,7 @@ async function setup(): Promise<void> {
 			? "Report Worker 的 Chromium 或系统 Chrome 已就绪。"
 			: "请运行：corepack pnpm --filter @geo/worker exec playwright install chromium",
 	);
-	console.log("在网页“平台设置”中配置五个平台和 HRouter 密钥后即可运行真实云端链路。");
+	console.log("纯 MCP 零 Key 模式已就绪（执行 corepack pnpm geo mcp-config 获取本地 Agent 接入配置）；如需云端定时监测可按需配置密钥。");
 }
 
 async function waitForService(url: string, name: string): Promise<void> {

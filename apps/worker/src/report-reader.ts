@@ -36,7 +36,7 @@ function captureEvidenceHtml(c: QueryCapture): string {
 	const sourceList = (sources: typeof c.sources) =>
 		sources.map((s) => `<li>${reportLink(s.url, s.title || s.url)}<br>${e(s.url)}</li>`).join("");
 	const citationMissing =
-		c.captureMode === "llm_search_api" && c.sourceVisibility === "unavailable"
+		(c.captureMode === "llm_search_api" || c.captureMode === "agent_browser") && c.sourceVisibility === "unavailable"
 			? "平台未提供可核验的来源记录，不能据此断定没有使用外部资料。"
 			: "返回记录没有标记明确的最终引用。";
 	return `<p><b>${c.status === "complete" ? "已取得回答；是否参与指标请看计算明细" : "未通过采集检查，不作为品牌零分"}</b></p>${c.failureMessage ? `<p>失败记录：${e(c.failureMessage)}</p>` : ""}<h4>AI 回答原文（原文中的判断不代表已核实事实）</h4><pre class="answer">${e(c.answerText || "本次没有可展示的回答正文")}</pre><h4>答案明确引用的页面</h4>${cited.length ? `<ul>${sourceList(cited)}</ul>` : `<p>${citationMissing}</p>`}<h4>搜索过程中出现的页面（不算最终引用）</h4><ul>${sourceList(searched) || "<li>没有保存此类记录</li>"}</ul>`;

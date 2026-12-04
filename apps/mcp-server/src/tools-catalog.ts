@@ -5,6 +5,18 @@ export type McpToolDefinition = {
 };
 
 const PROVIDER_ENUM = ["deepseek_api", "kimi_api", "doubao_api", "qwen_api", "yuanbao_hunyuan"];
+const BROWSER_PLATFORM_ENUM = [
+	"deepseek_web",
+	"kimi_web",
+	"doubao_web",
+	"qwen_web",
+	"yuanbao_web",
+	"chatgpt_web",
+	"perplexity_web",
+	"claude_web",
+	"gemini_web",
+];
+const ALL_CAPTURE_PLATFORMS = [...BROWSER_PLATFORM_ENUM, ...PROVIDER_ENUM];
 
 export const GEO_MCP_TOOLS: readonly McpToolDefinition[] = [
 	// =========================================================================
@@ -210,17 +222,221 @@ export const GEO_MCP_TOOLS: readonly McpToolDefinition[] = [
 	// =========================================================================
 	{
 		name: "geo_create_capture_batch",
-		description: "发起 AI 可见性采集批次（quick_audit 快审 / baseline 正式基线 / retest 同配置复测）",
+		description:
+			"发起 AI 可见性采集批次（quick_audit 快审 / baseline 正式基线 / retest 同配置复测）。默认推荐使用 captureMode='agent_browser'（零第三方 Key，由本地浏览器子智能体采样）；也可使用 captureMode='llm_search_api' 走云端 API。",
 		inputSchema: {
 			type: "object",
 			required: ["projectId", "kind"],
 			properties: {
 				projectId: { type: "string", minLength: 1 },
 				kind: { type: "string", enum: ["quick_audit", "baseline", "retest"] },
+				captureMode: {
+					type: "string",
+					enum: ["agent_browser", "llm_search_api"],
+					description: "agent_browser 为零 Key 浏览器子智能体模式（推荐）；llm_search_api 为云端 API 模式",
+				},
+				accountCategory: {
+					type: "string",
+					enum: ["anonymous", "logged_in_user"],
+					description: "仅 agent_browser 模式：声明匿名会话还是已登录用户会话（冻结入可比契约）",
+				},
+				semanticMode: {
+					type: "string",
+					enum: ["mcp_agent", "hrouter"],
+					description: "agent_browser 默认 mcp_agent（零 Key 本地语义提交）；云端模式默认 hrouter",
+				},
+				agentModelId: { type: "string", description: "可选：记录执行本地语义判定的宿主模型标识" },
 				compareToBatchId: { type: "string" },
-				platforms: { type: "array", items: { type: "string", enum: PROVIDER_ENUM } },
+				platforms: { type: "array", items: { type: "string", enum: ALL_CAPTURE_PLATFORMS } },
 				repeats: { type: "integer", minimum: 1, maximum: 10 },
 				executionWindowMinutes: { type: "array", items: { type: "integer", minimum: 0, maximum: 43200 } },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_browser_platforms",
+		description: "查看或配置各 AI 网页端的跨客户全局并发上限、最小采样间隔（秒）与每日采样上限，防止多客户并行触发风控",
+		inputSchema: {
+			type: "object",
+			required: ["action"],
+			properties: {
+				action: { type: "string", enum: ["list", "configure"] },
+				platform: { type: "string", enum: BROWSER_PLATFORM_ENUM },
+				maxConcurrency: { type: "integer", minimum: 1, maximum: 5 },
+				minIntervalSeconds: { type: "integer", minimum: 0, maximum: 600 },
+				dailyCap: { type: "integer", minimum: 1, maximum: 5000 },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_claim_browser_capture",
+		description:
+			"在跨客户平台并发/冷却租约协调下，领取下一条待采集的 agent_browser 批次样本，返回冻结问题、平台网址与强制会话隔离指令",
+		inputSchema: {
+			type: "object",
+			properties: {
+				projectId: { type: "string" },
+				batchId: { type: "string" },
+				platforms: { type: "array", items: { type: "string", enum: BROWSER_PLATFORM_ENUM } },
+				workerId: { type: "string", description: "子智能体执行者标识，用于区分并发租约" },
+				leaseSeconds: { type: "integer", minimum: 30, maximum: 900 },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_release_browser_capture",
+		description: "在放弃或暂停执行时释放已领取的浏览器批次采样租约，归还队列供其他子智能体继续",
+		inputSchema: {
+			type: "object",
+			required: ["jobId"],
+			properties: {
+				jobId: { type: "string", minLength: 1 },
+				workerId: { type: "string" },
+				reason: { type: "string" },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_submit_batch_capture",
+		description:
+			"将浏览器子智能体采集到的真实网页回答（或诚实失败码如 challenge_required/login_required/rate_limited）作为不可变证据写入正式 agent_browser 批次",
+		inputSchema: {
+			type: "object",
+			required: ["batchId", "jobId", "status", "domSummaryHash"],
+			properties: {
+				batchId: { type: "string", minLength: 1 },
+				jobId: { type: "string", minLength: 1 },
+				workerId: { type: "string" },
+				status: {
+					type: "string",
+					enum: [
+						"complete",
+						"no_answer",
+						"login_required",
+						"challenge_required",
+						"rate_limited",
+						"page_contract_changed",
+						"timeout",
+						"failed",
+					],
+				},
+				answerText: { type: ["string", "null"] },
+				sources: {
+					type: "array",
+					items: {
+						type: "object",
+						required: ["url"],
+						properties: {
+							url: { type: "string" },
+							title: { type: ["string", "null"] },
+							isCitation: { type: "boolean" },
+						},
+						additionalProperties: false,
+					},
+				},
+				queryFanOut: { type: "array", items: { type: "string" } },
+				sourceVisibility: { type: "string", enum: ["available", "partial", "unavailable"] },
+				fanoutVisibility: { type: "string", enum: ["available", "partial", "unavailable"] },
+				pageUrl: { type: "string" },
+				domSummaryHash: { type: "string", minLength: 1 },
+				screenshotSha256: { type: ["string", "null"] },
+				screenshotLocalRef: { type: ["string", "null"] },
+				browserInfo: { type: "object" },
+				latencyMs: { type: "integer", minimum: 0 },
+				failureCode: { type: ["string", "null"] },
+				failureMessage: { type: ["string", "null"] },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_submit_semantic_judgments",
+		description:
+			"零 Key 模式：由本地 Agent 提交批次回答的原子语义判定（原文片段经服务端严格校对）并立即计算确定性 V2 MetricSnapshot",
+		inputSchema: {
+			type: "object",
+			required: ["batchId", "observations"],
+			properties: {
+				batchId: { type: "string", minLength: 1 },
+				finalize: { type: "boolean", default: true },
+				agentModelId: { type: "string" },
+				observations: {
+					type: "array",
+					minItems: 1,
+					items: {
+						type: "object",
+						required: ["captureId", "observation"],
+						properties: {
+							captureId: { type: "string", minLength: 1 },
+							observation: { type: "object" },
+						},
+						additionalProperties: false,
+					},
+				},
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_submit_agent_draft",
+		description:
+			"零 Key 模式：由本地 Agent 直接提交待人工审批的结构化业务草稿（diagnosis/remediation/content_brief/report_narrative/quality_review/optimization_article/prompt_research/customer_profile），服务端严格校验证据归属并写入 Dashboard「审批中心」（永不自批）",
+		inputSchema: {
+			type: "object",
+			required: ["projectId", "purpose", "draft", "evidenceIds"],
+			properties: {
+				projectId: { type: "string", minLength: 1 },
+				purpose: {
+					type: "string",
+					enum: [
+						"customer_profile",
+						"prompt_research",
+						"diagnosis",
+						"remediation",
+						"content_brief",
+						"report_narrative",
+						"quality_review",
+						"optimization_article",
+					],
+				},
+				batchId: { type: ["string", "null"] },
+				targetTaskId: { type: ["string", "null"] },
+				targetRef: { type: ["object", "null"] },
+				draft: { type: "object" },
+				evidenceIds: { type: "array", items: { type: "string", minLength: 1 }, minItems: 1 },
+				agentModelId: { type: "string" },
+				agentSummary: { type: "string" },
+			},
+			additionalProperties: false,
+		},
+	},
+	{
+		name: "geo_submit_website_audit",
+		description:
+			"当服务端受控抓取被本机代理 Fake-IP 拦截或官网为纯客户端渲染时，由浏览器子智能体提交实测观测到的官网 GEO 审计证据（须匹配客户官网域名）",
+		inputSchema: {
+			type: "object",
+			required: ["projectId", "requestedUrl", "checks"],
+			properties: {
+				projectId: { type: "string", minLength: 1 },
+				requestedUrl: { type: "string", minLength: 1 },
+				finalUrl: { type: "string" },
+				status: { type: "integer", minimum: 100, maximum: 599 },
+				title: { type: ["string", "null"] },
+				metaDescription: { type: ["string", "null"] },
+				h1Count: { type: "integer", minimum: 0 },
+				canonical: { type: ["string", "null"] },
+				structuredDataTypes: { type: "array", items: { type: "string" } },
+				robotsTxt: { type: "object" },
+				sitemap: { type: "object" },
+				llmsTxt: { type: "object" },
+				checks: { type: "array", items: { type: "object" }, minItems: 1 },
+				screenshotSha256: { type: ["string", "null"] },
+				observedNote: { type: "string" },
 			},
 			additionalProperties: false,
 		},

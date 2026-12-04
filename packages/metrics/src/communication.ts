@@ -232,8 +232,11 @@ export function explainMeasurement(
 			withSearchSources: complete.filter((c) => c.sources.length > 0).length,
 			withFinalCitations: complete.filter((c) => c.sources.some((s) => s.isCitation)).length,
 			citationLinks: complete.reduce((s, c) => s + c.sources.filter((x) => x.isCitation).length, 0),
-			unavailable: complete.filter((c) => c.captureMode === "llm_search_api" && c.sourceVisibility === "unavailable")
-				.length,
+			unavailable: complete.filter(
+				(c) =>
+					(c.captureMode === "llm_search_api" || c.captureMode === "agent_browser") &&
+					c.sourceVisibility === "unavailable",
+			).length,
 		},
 		segments,
 		calculationRows,

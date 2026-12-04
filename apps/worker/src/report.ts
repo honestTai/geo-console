@@ -1,4 +1,4 @@
-import type { FrozenBatchConfig, WebsiteAuditResult } from "@geo/core";
+import { browserPlatformDefinitions, type FrozenBatchConfig, type WebsiteAuditResult } from "@geo/core";
 import type { QueryCapture } from "@geo/evidence";
 import {
 	explainMeasurement,
@@ -126,6 +126,8 @@ const platformLabels: Record<string, string> = {
 	doubao_api: "豆包联网 API",
 	qwen_api: "通义千问联网 API",
 	yuanbao_api: "元宝+混元",
+	yuanbao_hunyuan: "元宝+混元",
+	...Object.fromEntries(Object.values(browserPlatformDefinitions).map((item) => [item.id, item.label])),
 	deepseek: "DeepSeek",
 	kimi: "Kimi",
 };
@@ -402,7 +404,11 @@ export function buildDeterministicFindings(input: {
 	);
 	if (
 		owned &&
-		complete.some((c) => c.captureMode === "llm_search_api" && c.sourceVisibility !== "unavailable") &&
+		complete.some(
+			(c) =>
+				(c.captureMode === "llm_search_api" || c.captureMode === "agent_browser") &&
+				c.sourceVisibility !== "unavailable",
+		) &&
 		withOwnedCitation.length === 0
 	) {
 		const withSources = complete.filter((capture) => capture.sources.length > 0);

@@ -1,5 +1,7 @@
 # 本机与服务器部署
 
+纯 MCP 零 Key 优先与浏览器批次增量迁移 `0039_zero_key_mcp_browser_batches.sql`（紧接 `0038`）：新增 `browser_platform_policies` 表与 8 条零 Key MCP 路由策略，支持零第三方 API Key 运行完整浏览器子智能体 GEO 闭环（46 个 MCP 工具），云端 5 大搜索平台与 HRouter 密钥降级为可选高级配置。无新增容器、依赖或暴露端口；`browser_platform_policies` 随业务数据库一并备份。
+
 单管理员 + 本地 MCP + 只读 Dashboard 架构增量迁移 `0038_single_admin_dashboard_mcp.sql`（紧接 `0032–0037`）：移除 `/api/rbac/*` 与 `/api/users*` 路由策略并停用历史非管理员账号，新增 `/api/mcp/info` 与 P4–P5 直连策略。本机与远端可通过独立工作区包 `apps/mcp-server`（`@geo/mcp-server`）挂载本地 stdio MCP：`corepack pnpm geo mcp-config` 一键打印客户端 JSON 配置，`corepack pnpm geo mcp` 启动 stdio 服务；远端部署可额外在服务端配置 ≥16 位 `GEO_API_TOKEN`（或使用单管理员 `GEO_ADMIN_EMAIL` + `GEO_ADMIN_PASSWORD`）供本地 MCP 鉴权。无新增容器或暴露端口。
 
 多 Agent 协作平台（P1–P6）与单工作区开源化随 API/Web 发布增量迁移 `0032_multi_agent_core.sql`、`0033_multi_agent_authorization.sql`、`0034_multi_agent_p2_gateway.sql`、`0035_multi_agent_p3_vault.sql`、`0036_multi_agent_p4_p6.sql` 与 `0037_single_workspace_no_multitenant.sql`（纯增量表与策略清理，移除多租户管理与机构授权上限、聚焦客户项目隔离，不引入新数据库或外部队列，仅在新建 PGlite 或明确授权的部署 PostgreSQL 执行）。服务端无新增容器、镜像依赖、Collector 节点或暴露端口（`@geo/worker` 不依赖 `@geo/runner`，服务端也不部署第三方登录浏览器档案）；`@geo/runner` 在用户本机以 Node 24 出站长轮询 `/api/runner/v1/*`，支持本地 `0444` 只读 Obsidian 镜像同步与本机 `127.0.0.1` 回环 Chrome CDP 无状态 `/json/version` 探针（不上传任何 Cookie/账号密码）。升级前备份数据库，`0032–0037` 全部新表与策略纳入备份；回滚保留新增表与不可变证据，不触碰历史 `query_captures`。

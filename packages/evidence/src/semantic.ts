@@ -2,16 +2,25 @@ import { z } from "zod";
 
 export const MEASUREMENT_VERSION = "geo.visibility-measurement.v2";
 export const ALGORITHM_VERSION = "visibility.prompt-weighted.v2";
-export const semanticContractSchema = z.strictObject({
-	schemaVersion: z.literal("geo.semantic-observation.v1"),
-	promptVersion: z.literal("semantic.atomic.v1"),
-	modelProvider: z.literal("hrouter"),
-	modelId: z.string().min(1),
-	modelRevision: z.string().min(1).nullable(),
-	endpoint: z.url(),
-	validatorVersion: z.literal("semantic.evidence.v1"),
-	adjudicationPolicyVersion: z.literal("independent-agreement.v1"),
-});
+export const semanticContractSchema = z
+	.strictObject({
+		schemaVersion: z.literal("geo.semantic-observation.v1"),
+		promptVersion: z.literal("semantic.atomic.v1"),
+		modelProvider: z.enum(["hrouter", "mcp_agent"]),
+		modelId: z.string().min(1),
+		modelRevision: z.string().min(1).nullable(),
+		endpoint: z.string().min(1),
+		validatorVersion: z.literal("semantic.evidence.v1"),
+		adjudicationPolicyVersion: z.literal("independent-agreement.v1"),
+	})
+	.superRefine((value, context) => {
+		if (value.modelProvider === "hrouter") {
+			const parsed = z.url().safeParse(value.endpoint);
+			if (!parsed.success) {
+				context.addIssue({ code: "custom", message: "HRouter 语义端点必须是有效 URL", path: ["endpoint"] });
+			}
+		}
+	});
 export const measurementContractSchema = z
 	.strictObject({
 		contractVersion: z.literal(MEASUREMENT_VERSION),
@@ -38,11 +47,25 @@ export const measurementContractSchema = z
 			driftPolicyVersion: z.literal("paired-delta95.v1"),
 		}),
 		surfaces: z.strictObject({
-			api: z.strictObject({ enabled: z.literal(true) }),
-			consumerApp: z.strictObject({ enabled: z.literal(false), contractVersion: z.null() }),
+			api: z.strictObject({ enabled: z.boolean() }),
+			consumerApp: z.strictObject({ enabled: z.boolean(), contractVersion: z.string().min(1).nullable() }),
 		}),
 	})
 	.superRefine((value, context) => {
+		if (value.surfaces.api.enabled === value.surfaces.consumerApp.enabled) {
+			context.addIssue({
+				code: "custom",
+				message: "同一批次必须且只能启用一种采集口径（云端联网 API 或本地浏览器网页端）",
+				path: ["surfaces"],
+			});
+		}
+		if (value.surfaces.consumerApp.enabled && !value.surfaces.consumerApp.contractVersion) {
+			context.addIssue({
+				code: "custom",
+				message: "浏览器端采样口径必须冻结 contractVersion",
+				path: ["surfaces", "consumerApp", "contractVersion"],
+			});
+		}
 		if (
 			value.sampling.executionWindows.length !== value.sampling.repeats ||
 			value.sampling.minimumSuccessfulRepeatsPerPrompt > value.sampling.repeats ||

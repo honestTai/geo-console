@@ -50,19 +50,20 @@ const MCP_TOOL_GROUPS: ToolGroupRow[] = [
 	},
 	{
 		key: "capture",
-		domain: "AI 可见性采集与监测",
-		count: 6,
+		domain: "零 Key 浏览器采集与平台租约",
+		count: 11,
 		tools:
-			"geo_create_capture_batch, geo_get_batch, geo_get_project_trends, geo_list_drift_alerts, geo_save_monitoring_schedule, geo_reparse_measurement",
-		purpose: "发起快审/基线/复测批次、查看 V2 指标与趋势漂移、配置周期监测计划",
+			"geo_create_capture_batch, geo_browser_platforms, geo_claim_browser_capture, geo_release_browser_capture, geo_submit_batch_capture, geo_submit_semantic_judgments, geo_get_batch, geo_get_project_trends, geo_list_drift_alerts, geo_save_monitoring_schedule, geo_reparse_measurement",
+		purpose:
+			"零 Key 发起 agent_browser 批次、跨客户按平台并发限流领单、回写不可变网页证据与原子语义判定（也兼容云端 API 批次）",
 	},
 	{
 		key: "audit",
-		domain: "证据、审计与整改",
-		count: 6,
+		domain: "证据、审计、诊断与零 Key 草稿",
+		count: 8,
 		tools:
-			"geo_get_evidence_reference, geo_run_website_audit, geo_diagnose_batch, geo_create_remediation_tasks, geo_update_remediation_task, geo_verify_remediation_task",
-		purpose: "回溯证据与回答解读、执行官网 GEO 审计、生成诊断并推进整改验收",
+			"geo_get_evidence_reference, geo_run_website_audit, geo_submit_website_audit, geo_diagnose_batch, geo_submit_agent_draft, geo_create_remediation_tasks, geo_update_remediation_task, geo_verify_remediation_task",
+		purpose: "回溯证据与官网审计（支持浏览器观测回写）、提交诊断/报告/文章草稿至审批中心并推进整改验收",
 	},
 	{
 		key: "knowledge",
@@ -90,12 +91,13 @@ const MCP_TOOL_GROUPS: ToolGroupRow[] = [
 	},
 ];
 
-const AGENT_SKILL_PROMPT = `你已接入本地 ZZ Geo MCP Server（zz-geo-mcp）。
+const AGENT_SKILL_PROMPT = `你已接入本地 ZZ Geo MCP Server（zz-geo-mcp，纯 MCP 零 Key 优先模式）。
 请遵守以下工作流与边界：
-1. 先调用 geo_system_health 与 geo_get_settings 检查健康状态和已配置平台；
-2. 所有客户操作必须严格携带准确的 projectId（不存在时先用 geo_create_project 创建，再用 geo_analyze_project_website + geo_confirm_project_scope 激活）；
-3. 采集与诊断完成后，调用 geo_list_pending_approvals 提示用户打开 ZZ Geo Dashboard「审批中心」进行高风险门禁、对外评论与报告叙述的人工审批；
-4. 严禁伪造数据、严禁绕过验证码或私自外发内容。完整规则可随时调用 geo_workflow_guide 读取。`;
+1. 先调用 geo_system_health 与 geo_browser_platforms(action="list") 确认本地服务和 9 大 AI 网页平台并发配额（无需配置任何第三方 API Key）；
+2. 所有客户操作严格携带 projectId（先建档并 geo_confirm_project_scope 激活，再创建 captureMode="agent_browser" 正式批次）；
+3. 派子智能体循环调用 geo_claim_browser_capture → 独立新对话/无痕上下文访问 AI 网页端提问 → geo_submit_batch_capture 回写不可变证据（遇登录/验证码立即诚实上报 login_required / challenge_required，绝不绕过）；
+4. 采集完毕后调用 geo_submit_semantic_judgments 计算确定性 V2 指标，再用 geo_submit_agent_draft 提交诊断、报告叙述与质检草稿至 Dashboard「审批中心」；
+5. 调用 geo_list_pending_approvals 提示用户人工审批，审批通过后即可本地渲染 PDF/Word。完整规则随时调用 geo_workflow_guide。`;
 
 function resolveLocalApiOrigin(info: McpWorkspaceInfo | null): string {
 	if (info?.apiOrigin) return info.apiOrigin;
@@ -164,9 +166,11 @@ function McpStatusCards({
 }) {
 	const apiStatusText = health?.status === "ok" ? "在线就绪" : loading ? "检测中" : "离线";
 	const dbText = health?.database === "postgresql" ? "PostgreSQL" : "PGlite";
-	const providersText = info?.configuredProviders.length
-		? info.configuredProviders.map(providerShortLabel).join(" / ")
-		: "前往「密钥与模型」配置密钥";
+	const cloudCount = info?.configuredProviders.length ?? 0;
+	const browserCount = info?.browserPlatforms?.length ?? 9;
+	const modeDetail = cloudCount
+		? `支持 ${browserCount} 个网页端 + ${cloudCount} 个可选云端 API（${info?.configuredProviders.map(providerShortLabel).join(" / ")}）`
+		: `零第三方 Key 可跑全链路 · 支持 ${browserCount} 个 AI 网页端（云端 API 可选）`;
 	const approvals = info?.pendingApprovals;
 	return (
 		<div className="kpi-grid">
@@ -177,11 +181,11 @@ function McpStatusCards({
 				</span>
 			</div>
 			<div className="kpi-card">
-				<Statistic title="已启用搜索平台" value={info?.configuredProviders.length ?? 0} suffix="/ 5" />
-				<span className="kpi-delta">{providersText}</span>
+				<Statistic title="运行模式" value="零 Key 就绪" />
+				<span className="kpi-delta">{modeDetail}</span>
 			</div>
 			<div className="kpi-card">
-				<Statistic title="MCP 暴露工具" value={39} suffix="个" />
+				<Statistic title="MCP 暴露工具" value={46} suffix="个" />
 				<span className="kpi-delta">协议 {info?.protocolVersion ?? "2025-03-26"} · stdio JSON-RPC 2.0</span>
 			</div>
 			<div className="kpi-card">
@@ -257,7 +261,7 @@ export function McpConnect({
 					</AntdButton>
 					{onOpenSettings && (
 						<AntdButton icon={<IconSettings size={15} />} onClick={onOpenSettings}>
-							密钥与模型
+							云端密钥（可选）
 						</AntdButton>
 					)}
 					{onOpenApprovals && (

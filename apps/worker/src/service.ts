@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+	AGENT_BROWSER_ADAPTER_VERSION,
 	areBatchConfigsComparable,
+	type BrowserPlatformId,
+	browserPlatformIds,
 	type CaptureJobPayload,
 	type CompetitorVerification,
 	type Database,
@@ -703,13 +706,27 @@ async function reconcilePromptScope(
 	);
 }
 
+const defaultBrowserPlatforms: BrowserPlatformId[] = [
+	"deepseek_web",
+	"kimi_web",
+	"doubao_web",
+	"qwen_web",
+	"yuanbao_web",
+];
+const browserPlatformSet = new Set<string>(browserPlatformIds);
+const searchProviderSet = new Set<string>(searchProviderIds);
+
 const batchInputSchema = z.object({
 	kind: z.enum(["quick_audit", "baseline", "retest"]),
+	captureMode: z.enum(["llm_search_api", "agent_browser"]).default("llm_search_api"),
+	accountCategory: z.enum(["anonymous", "logged_in_user"]).default("anonymous"),
+	semanticMode: z.enum(["hrouter", "mcp_agent"]).optional(),
+	agentModelId: z.string().trim().min(1).max(120).optional(),
 	compareToBatchId: z.string().optional().nullable(),
 	platforms: z
-		.array(z.enum(searchProviderIds))
+		.array(z.union([z.enum(searchProviderIds), z.enum(browserPlatformIds)]))
 		.min(1)
-		.default([...searchProviderIds]),
+		.optional(),
 	repeats: z.number().int().min(1).max(10).optional(),
 	executionWindowMinutes: z.array(z.number().int().min(0).max(43_200)).max(10).optional(),
 });
@@ -743,12 +760,17 @@ async function buildBaselineConfig(
 	project: Record<string, unknown>,
 	input: {
 		kind: "quick_audit" | "baseline";
-		platforms: SearchProviderId[];
+		captureMode?: "llm_search_api" | "agent_browser";
+		accountCategory?: "anonymous" | "logged_in_user";
+		semanticMode?: "hrouter" | "mcp_agent";
+		agentModelId?: string;
+		platforms?: Array<SearchProviderId | BrowserPlatformId>;
 		repeats: number;
 		executionWindowMinutes?: number[];
 	},
 ): Promise<FrozenBatchConfig> {
 	const projectId = String(project.id);
+	const captureMode = input.captureMode ?? "llm_search_api";
 	const competitors = await database.query<Record<string, unknown>>(
 		"SELECT * FROM competitors WHERE project_id = $1 AND approved = true AND archived_at IS NULL ORDER BY created_at",
 		[projectId],
@@ -758,19 +780,8 @@ async function buildBaselineConfig(
 		[projectId],
 	);
 	if (prompts.rows.length === 0) throw new HttpInputError("至少确认一个监测问题", 400);
-	const enabledProviders = await database.query<Record<string, unknown>>(
-		"SELECT * FROM provider_configs WHERE organization_id=$1 AND enabled=true AND provider_id=ANY($2::text[]) ORDER BY provider_id",
-		[project.organization_id, input.platforms],
-	);
-	const enabledIds = new Set(enabledProviders.rows.map((row) => String(row.provider_id)));
-	const missing = input.platforms.filter((providerId) => !enabledIds.has(providerId));
-	if (missing.length)
-		throw new HttpInputError(
-			`以下监测平台尚未启用：${missing.map((id) => providerDefinitions[id].label).join("、")}`,
-			409,
-		);
 	const windowMinutes = resolveExecutionWindowMinutes(input.kind, input.repeats, input.executionWindowMinutes);
-	const config: FrozenBatchConfig = {
+	const baseConfig = {
 		project: {
 			name: String(project.name),
 			websiteUrl: project.website_url ? String(project.website_url) : null,
@@ -794,11 +805,55 @@ async function buildBaselineConfig(
 			persona: row.persona ? String(row.persona) : null,
 			tags: parseJsonColumn<string[]>(row.tags as string | string[]),
 		})),
-		platforms: [...new Set(input.platforms)],
 		repeats: input.repeats,
 		runnerVersion: currentRunnerVersion,
-		samplingMode: input.kind === "quick_audit" ? "quick" : "formal",
+		samplingMode: (input.kind === "quick_audit" ? "quick" : "formal") as "quick" | "formal",
 		executionWindows: windowMinutes.map((minutes) => `PT${minutes}M`),
+	};
+
+	if (captureMode === "agent_browser") {
+		const requested = input.platforms?.length ? input.platforms : defaultBrowserPlatforms;
+		const invalid = requested.filter((p) => !browserPlatformSet.has(p));
+		if (invalid.length)
+			throw new HttpInputError(`浏览器子智能体模式仅支持网页端平台标识（*_web），不支持：${invalid.join("、")}`, 400);
+		const config: FrozenBatchConfig = {
+			...baseConfig,
+			captureMode: "agent_browser",
+			platforms: [...new Set(requested)] as BrowserPlatformId[],
+			browserCapture: {
+				accountCategory: input.accountCategory ?? "anonymous",
+				sessionIsolation: "fresh_isolated_context",
+				adapterVersion: AGENT_BROWSER_ADAPTER_VERSION,
+			},
+		};
+		config.measurement = await freezeMeasurement(database, String(project.organization_id), config, {
+			semanticMode: input.semanticMode ?? "mcp_agent",
+			agentModelId: input.agentModelId,
+		});
+		return config;
+	}
+
+	const requestedApi = (input.platforms?.length ? input.platforms : [...searchProviderIds]) as SearchProviderId[];
+	const invalidApi = requestedApi.filter((p) => !searchProviderSet.has(p));
+	if (invalidApi.length)
+		throw new HttpInputError(
+			`云端 API 模式不支持网页端平台 ${invalidApi.join("、")}；请将 captureMode 设为 agent_browser`,
+			400,
+		);
+	const enabledProviders = await database.query<Record<string, unknown>>(
+		"SELECT * FROM provider_configs WHERE organization_id=$1 AND enabled=true AND provider_id=ANY($2::text[]) ORDER BY provider_id",
+		[project.organization_id, requestedApi],
+	);
+	const enabledIds = new Set(enabledProviders.rows.map((row) => String(row.provider_id)));
+	const missing = requestedApi.filter((providerId) => !enabledIds.has(providerId));
+	if (missing.length)
+		throw new HttpInputError(
+			`以下监测平台尚未启用：${missing.map((id) => providerDefinitions[id].label).join("、")}`,
+			409,
+		);
+	const config: FrozenBatchConfig = {
+		...baseConfig,
+		platforms: [...new Set(requestedApi)],
 		providers: enabledProviders.rows.map((row) => {
 			const searchStrategy = parseJsonColumn<Record<string, unknown>>(
 				row.search_strategy as string | Record<string, unknown>,
@@ -820,7 +875,10 @@ async function buildBaselineConfig(
 			};
 		}),
 	};
-	config.measurement = await freezeMeasurement(database, String(project.organization_id), config);
+	config.measurement = await freezeMeasurement(database, String(project.organization_id), config, {
+		semanticMode: input.semanticMode,
+		agentModelId: input.agentModelId,
+	});
 	return config;
 }
 
@@ -840,6 +898,15 @@ async function loadRetestConfig(
 	if (!baseline) throw new HttpInputError("复测只能选择正式基线批次", 409);
 	const config = parseJsonColumn(baseline.config);
 	if (!config.measurement) throw new Error("V1 基线已停用，请创建 V2 正式基线");
+	if (config.captureMode === "agent_browser") {
+		if (config.browserCapture?.adapterVersion !== AGENT_BROWSER_ADAPTER_VERSION) {
+			throw new HttpInputError(
+				`所选浏览器基线适配器版本与当前（${AGENT_BROWSER_ADAPTER_VERSION}）不一致，请新建正式基线`,
+				409,
+			);
+		}
+		return config;
+	}
 	if (!config.providers?.length || config.providers.some((provider) => !provider.endpoint || !provider.adapterVersion))
 		throw new HttpInputError("所选基线缺少完整的云端 Provider 冻结契约，请先创建新的正式基线", 409);
 	const staleVersions = [
@@ -860,7 +927,7 @@ export async function createBatch(
 	database: Database,
 	projectId: string,
 	input: unknown,
-): Promise<{ id: string; jobCount: number }> {
+): Promise<{ id: string; jobCount: number; captureMode: "llm_search_api" | "agent_browser" }> {
 	return database.transaction((tx) => createBatchInTransaction(tx, projectId, input));
 }
 
@@ -868,7 +935,7 @@ async function createBatchInTransaction(
 	database: Database,
 	projectId: string,
 	input: unknown,
-): Promise<{ id: string; jobCount: number }> {
+): Promise<{ id: string; jobCount: number; captureMode: "llm_search_api" | "agent_browser" }> {
 	const data = batchInputSchema.parse(input);
 	const repeats = data.repeats ?? (data.kind === "quick_audit" ? 1 : 3);
 	if (data.kind === "quick_audit" && repeats !== 1) throw new Error("售前快审固定每平台每题采样 1 次");
@@ -880,10 +947,15 @@ async function createBatchInTransaction(
 			? await loadRetestConfig(database, projectId, data.compareToBatchId)
 			: await buildBaselineConfig(database, project, {
 					kind: data.kind,
+					captureMode: data.captureMode,
+					accountCategory: data.accountCategory,
+					semanticMode: data.semanticMode,
+					agentModelId: data.agentModelId,
 					platforms: data.platforms,
 					repeats,
 					executionWindowMinutes: data.executionWindowMinutes,
 				});
+	const effectiveCaptureMode = config.captureMode === "agent_browser" ? "agent_browser" : "llm_search_api";
 	const id = randomUUID();
 	const configHash = sha256(stableJson(config));
 	await database.query(
@@ -912,10 +984,19 @@ async function createBatchInTransaction(
 					brands,
 				};
 				const offset = Number(config.executionWindows?.[attempt - 1]?.match(/^PT(\d+)M$/)?.[1] ?? 0);
-				await enqueueCaptureJob(database, payload, new Date(Date.now() + offset * 60_000));
+				const availableAt = new Date(Date.now() + offset * 60_000);
+				if (effectiveCaptureMode === "agent_browser") {
+					await database.query(
+						`INSERT INTO jobs (id,type,payload,status,max_attempts,available_at,created_at,updated_at)
+						 VALUES ($1,'browser_capture',$2::jsonb,'pending',3,$3,now(),now())`,
+						[randomUUID(), JSON.stringify(payload), availableAt.toISOString()],
+					);
+				} else {
+					await enqueueCaptureJob(database, payload, availableAt);
+				}
 				jobCount += 1;
 			}
-	return { id, jobCount };
+	return { id, jobCount, captureMode: effectiveCaptureMode };
 }
 
 const scheduleSchema = z.object({
@@ -1091,7 +1172,7 @@ export function captureFromRow(row: Record<string, unknown>): QueryCapture {
 		failureCode: row.failure_code,
 		failureMessage: row.failure_message,
 	};
-	if (row.capture_mode === "llm_search_api") {
+	if (row.capture_mode === "llm_search_api" || row.capture_mode === "agent_browser") {
 		return queryCaptureSchema.parse({
 			...common,
 			sourceVisibility: row.source_visibility,
@@ -1151,7 +1232,7 @@ export async function getBatch(database: Database, batchId: string): Promise<Rec
 		(
 			await database.query<{ count: number }>(
 				`SELECT count(*)::int AS count FROM jobs j
-   WHERE type='capture' AND payload->>'batchId'=$1 AND status='failed' AND NOT EXISTS(SELECT 1 FROM query_captures c WHERE c.job_id=j.id)`,
+   WHERE type IN ('capture','browser_capture') AND payload->>'batchId'=$1 AND status='failed' AND NOT EXISTS(SELECT 1 FROM query_captures c WHERE c.job_id=j.id)`,
 				[batchId],
 			)
 		).rows[0].count,
@@ -1391,7 +1472,7 @@ export async function refreshBatchStatus(database: Database, batchId: string): P
 			`SELECT count(*) FILTER (WHERE status IN ('pending','leased'))::int AS remaining,
 			 (count(*) FILTER (WHERE status = 'failed') +
 			  (SELECT count(*) FROM query_captures WHERE batch_id=$1 AND status <> 'complete'))::int AS failed
-			 FROM jobs WHERE type='capture' AND payload->>'batchId' = $1`,
+			 FROM jobs WHERE type IN ('capture','browser_capture') AND payload->>'batchId' = $1`,
 			[batchId],
 		)
 	).rows[0];

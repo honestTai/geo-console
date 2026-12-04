@@ -1,7 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import type { ExecutionActor } from "@geo/authorization";
-import { areBatchConfigsComparable, type Database, type ReportType, type WebsiteAuditResult } from "@geo/core";
+import {
+	areBatchConfigsComparable,
+	browserPlatformDefinitions,
+	type Database,
+	type ReportType,
+	type WebsiteAuditResult,
+} from "@geo/core";
 import type { QueryCapture } from "@geo/evidence";
 import { StructuredLogger, safeErrorMessage } from "@geo/logging";
 import { rateKeys } from "@geo/metrics";
@@ -10,6 +16,7 @@ import { z } from "zod";
 import { collectDraftEvidenceIds, enqueueAgentDraft } from "./agent";
 import { assertBatchCaptureContract } from "./capture-contract";
 import { renderReportDocx } from "./docx";
+import { getHRouterConfig } from "./hrouter";
 import {
 	PRODUCT_NAME,
 	priorityLabel,
@@ -39,6 +46,8 @@ export type ReportWorkflowResult = {
 	state:
 		| "analysis_pending"
 		| "analysis_unavailable"
+		| "awaiting_mcp_narrative"
+		| "awaiting_mcp_quality"
 		| "narrative_queued"
 		| "narrative_running"
 		| "narrative_approval"
@@ -133,7 +142,20 @@ async function advanceReportWorkflowLocked(
 	// 正在生成的新叙述优先于已批准的旧叙述：重启或质检未通过后的重生成期间，不能再拿旧叙述往下冻结。
 	if (activeNarrative)
 		return { state: activeRunState(activeNarrative, "narrative"), runId: activeNarrative.id, reportId: null };
+	const hrouterConfigured = (
+		await getHRouterConfig(
+			database,
+			(
+				await database.query<{ organization_id: string }>("SELECT organization_id FROM projects WHERE id=$1", [
+					batch.project_id,
+				])
+			).rows[0]?.organization_id ?? "default",
+		)
+	).configured;
 	const queueNarrative = async (): Promise<ReportWorkflowResult> => {
+		if (!hrouterConfigured) {
+			return { state: "awaiting_mcp_narrative", runId: null, reportId: null };
+		}
 		const queued = await enqueueAgentDraft(database, {
 			projectId: batch.project_id,
 			batchId,
@@ -162,6 +184,9 @@ async function advanceReportWorkflowLocked(
 		const activeQuality = qualityRuns.find((run) => ["queued", "running", "awaiting_approval"].includes(run.status));
 		if (activeQuality)
 			return { state: activeRunState(activeQuality, "quality"), runId: activeQuality.id, reportId: null };
+		if (!hrouterConfigured) {
+			return { state: "awaiting_mcp_quality", runId: narrative.id, reportId: null };
+		}
 		const queued = await enqueueAgentDraft(database, {
 			projectId: batch.project_id,
 			batchId,
@@ -350,12 +375,19 @@ async function createReportSnapshotLocked(
 		throw new HttpInputError("冻结报告前必须先运行并批准针对当前报告叙述的 HRouter Agent 质量检查", 409);
 	if ((approvedQuality.parsedDraft as { verdict?: unknown }).verdict !== "pass")
 		throw new HttpInputError("HRouter Agent 质量检查未通过，禁止冻结或导出正式报告", 409);
-	const providerDisclosures = (batch.config as { platforms: string[] }).platforms.map((providerId) => ({
+	const batchConfig = batch.config as {
+		platforms: string[];
+		captureMode?: string;
+		browserCapture?: { accountCategory?: string };
+	};
+	const providerDisclosures = batchConfig.platforms.map((providerId) => ({
 		providerId,
 		disclosure:
 			providerId in providerDefinitions
 				? providerDefinitions[providerId as keyof typeof providerDefinitions].disclosure
-				: "历史消费端证据，仅用于只读追溯。",
+				: providerId in browserPlatformDefinitions
+					? browserPlatformDefinitions[providerId as keyof typeof browserPlatformDefinitions].disclosure
+					: "历史消费端证据，仅用于只读追溯。",
 	}));
 	const createdAt = new Date().toISOString();
 	const articles = (
@@ -401,7 +433,9 @@ async function createReportSnapshotLocked(
 		agentQualityRunId: approvedQuality.id,
 		agentQualityReview: approvedQuality.parsedDraft,
 		blackBoxStatement:
-			"本报告记录指定模型、协议、地区、问题集与采样窗口下的联网 API 结果。API 回答不等同于对应消费端 App；结果可能随模型、索引、搜索策略和时间变化，不构成固定排名承诺。",
+			batchConfig.captureMode === "agent_browser"
+				? `本报告记录指定 AI 网页端、地区、问题集、${batchConfig.browserCapture?.accountCategory === "logged_in_user" ? "已登录浏览器会话" : "独立匿名浏览器会话"}与采样窗口下的本地浏览器子智能体真实采集结果，与云端 API 口径严格分离；结果可能随平台策略、索引与时间变化，不构成固定排名承诺。`
+				: "本报告记录指定模型、协议、地区、问题集与采样窗口下的联网 API 结果。API 回答不等同于对应消费端 App；结果可能随模型、索引、搜索策略和时间变化，不构成固定排名承诺。",
 	};
 	const id = randomUUID();
 	const projectName = (batch.config as { project: { name: string } }).project.name;
@@ -516,7 +550,7 @@ function platformRows(payload: Record<string, unknown>): string {
 	return entries
 		.map(
 			([provider, metrics]) =>
-				`<tr><td>${escapeHtml(provider in providerDefinitions ? providerDefinitions[provider as keyof typeof providerDefinitions].label : provider)}</td><td>${escapeHtml(percent(metrics.captureCoverage))}</td><td>${escapeHtml(percent(metrics.brandMentionRate))}</td><td>${escapeHtml(percent(metrics.firstRecommendationRate))}</td><td>${escapeHtml(percent(metrics.monitoredBrandShare))}</td><td>${escapeHtml(percent(metrics.citationRate))}</td></tr>`,
+				`<tr><td>${escapeHtml(evidencePlatformLabel(provider) ?? provider)}</td><td>${escapeHtml(percent(metrics.captureCoverage))}</td><td>${escapeHtml(percent(metrics.brandMentionRate))}</td><td>${escapeHtml(percent(metrics.firstRecommendationRate))}</td><td>${escapeHtml(percent(metrics.monitoredBrandShare))}</td><td>${escapeHtml(percent(metrics.citationRate))}</td></tr>`,
 		)
 		.join("");
 }
@@ -594,7 +628,7 @@ function renderReportBody(snapshot: Record<string, unknown>): string {
 	)
 		.map(
 			([provider, metrics]) =>
-				`<div class="bar-row"><span>${escapeHtml(provider in providerDefinitions ? providerDefinitions[provider as keyof typeof providerDefinitions].label : provider)}</span><div class="bar"><i style="width:${Math.round((metrics.brandMentionRate ?? 0) * 100)}%"></i></div><b>${percent(metrics.brandMentionRate)}</b></div>`,
+				`<div class="bar-row"><span>${escapeHtml(evidencePlatformLabel(provider) ?? provider)}</span><div class="bar"><i style="width:${Math.round((metrics.brandMentionRate ?? 0) * 100)}%"></i></div><b>${percent(metrics.brandMentionRate)}</b></div>`,
 		)
 		.join("");
 	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(snapshot.title)}</title><style>
@@ -608,7 +642,7 @@ function renderReportBody(snapshot: Record<string, unknown>): string {
 		<section class="section" id="questions"><h2>4. 问题与竞品</h2><table><thead><tr><th>问题</th><th>有效/计划</th><th>提及率</th><th>首位率</th><th>明确推荐名次中位数</th><th>来源数</th></tr></thead><tbody>${prompts.map((row) => `<tr><td>${escapeHtml(row.question)}</td><td>${escapeHtml(row.completeSamples)}/${escapeHtml(row.plannedSamples)}</td><td>${percent(row.targetMentionRate)}</td><td>${percent(row.firstRecommendationRate)}</td><td>${escapeHtml(row.bestTargetPosition ?? "无明确排名")}</td><td>${escapeHtml(row.sourceCount)}</td></tr>`).join("")}</tbody></table></section>
 		<section class="section" id="sources"><h2>5. 信源与变化</h2>${pairedResultsHtml(comparison?.pairedResults)}<table><thead><tr><th>域名</th><th>引用次数</th><th>覆盖问题</th><th>分类</th></tr></thead><tbody>${sources.map((source) => `<tr><td>${escapeHtml(source.domain)}</td><td>${escapeHtml(source.citationCount)}</td><td>${escapeHtml(source.promptCount)}</td><td>${escapeHtml(sourceCategoryLabel(source.category ?? (source.isOwned ? "owned" : "other")))}</td></tr>`).join("")}</tbody></table>${comparison ? `<p>新增信源：${escapeHtml((comparison.newSources as string[]).join("、") || "无")}</p><p>丢失信源：${escapeHtml((comparison.lostSources as string[]).join("、") || "无")}</p>` : ""}</section>
 		<section class="section" id="remediation"><h2>6. GEO 优化与整改</h2>${(narrative?.geoRecommendations ?? []).map((item) => `<article class="recommendation"><strong>${escapeHtml(priorityLabel(item.priority))} · ${escapeHtml(item.title)}</strong><p>${escapeHtml(item.action)}</p><small>${escapeHtml(item.rationale)}${citationMarks(item.evidenceIds, lookup)}</small></article>`).join("")}${findings.map((finding) => `<article class="finding"><strong>${escapeHtml(finding.title)}</strong><p>${escapeHtml(finding.detail)}</p><p>建议：${escapeHtml(finding.recommendation)}${citationMarks(parseJsonColumn<string[]>((finding.evidence_ids ?? finding.evidenceIds ?? []) as string | string[]), lookup)}</p></article>`).join("") || "<p>尚无已批准诊断。</p>"}<table><thead><tr><th>任务</th><th>优先级</th><th>状态</th><th>负责人</th><th>验收</th></tr></thead><tbody>${tasks.map((task) => `<tr><td>${escapeHtml(task.title)}</td><td>${escapeHtml(priorityLabel(task.priority))}</td><td>${escapeHtml(taskStatusLabel(task.status))}</td><td>${escapeHtml(task.owner ?? "待分配")}</td><td>${escapeHtml(task.acceptance_criteria)}</td></tr>`).join("")}</tbody></table></section>
-		<section class="section appendix" id="evidence"><h2>7. 证据索引与口径声明</h2><p>正文中的 [n] 对应下表编号；每条证据都是指定时间、平台、问题下的真实采样或官网快照。</p>${evidenceIndexTable(lookup, prompts)}<div class="warning"><strong>证据与黑盒局限</strong>${(narrative?.limitations ?? []).map((item) => `<p>${escapeHtml(item)}</p>`).join("")}<p>${escapeHtml(payload.blackBoxStatement)}</p>${disclosures.map((item) => `<p><b>${escapeHtml(item.providerId in providerDefinitions ? providerDefinitions[item.providerId as keyof typeof providerDefinitions].label : item.providerId)}</b>：${escapeHtml(item.disclosure)}</p>`).join("")}</div></section>
+		<section class="section appendix" id="evidence"><h2>7. 证据索引与口径声明</h2><p>正文中的 [n] 对应下表编号；每条证据都是指定时间、平台、问题下的真实采样或官网快照。</p>${evidenceIndexTable(lookup, prompts)}<div class="warning"><strong>证据与黑盒局限</strong>${(narrative?.limitations ?? []).map((item) => `<p>${escapeHtml(item)}</p>`).join("")}<p>${escapeHtml(payload.blackBoxStatement)}</p>${disclosures.map((item) => `<p><b>${escapeHtml(evidencePlatformLabel(item.providerId) ?? item.providerId)}</b>：${escapeHtml(item.disclosure)}</p>`).join("")}</div></section>
 		</main></body></html>`;
 }
 

@@ -1288,3 +1288,260 @@ export async function rejectAgentRun(database: Database, runId: string): Promise
 	);
 	if (result.affectedRows !== 1) throw new HttpInputError("Agent 草稿不存在、已处理或尚未完成", 404);
 }
+
+const externalDraftInputSchema = z.object({
+	purpose: z.enum([
+		"customer_profile",
+		"prompt_research",
+		"diagnosis",
+		"remediation",
+		"content_brief",
+		"report_narrative",
+		"quality_review",
+		"optimization_article",
+	]),
+	batchId: z.string().trim().min(1).nullable().optional(),
+	targetTaskId: z.string().trim().min(1).nullable().optional(),
+	targetRef: z
+		.object({
+			taskId: z.string().min(1).optional(),
+			narrativeRunId: z.string().min(1).optional(),
+			recommendationIndex: z.number().int().min(0).optional(),
+		})
+		.nullable()
+		.optional(),
+	draft: z.record(z.string(), z.unknown()),
+	evidenceIds: z.array(z.string().trim().min(1)).min(1).max(200),
+	agentModelId: z.string().trim().min(1).max(120).optional(),
+	agentSummary: z.string().trim().max(4000).optional(),
+});
+
+function extractDraftPromptIds(purpose: AgentPurpose, draft: Record<string, unknown>): string[] {
+	if (purpose === "diagnosis") {
+		return (draft.findings as Array<{ targetPromptIds: string[] }>).flatMap((finding) => finding.targetPromptIds);
+	}
+	if (purpose === "remediation") {
+		return (draft.tasks as Array<{ targetPromptIds: string[] }>).flatMap((task) => task.targetPromptIds);
+	}
+	if (purpose === "optimization_article") {
+		return draft.targetPromptIds as string[];
+	}
+	return [];
+}
+
+function validateExternalDraftRules(
+	purpose: AgentPurpose,
+	draft: Record<string, unknown>,
+	targetTaskId: string | null,
+	approvedNarrativeId: string | null,
+): void {
+	if (purpose === "optimization_article") {
+		if (!draft.publicationPlan)
+			throw new HttpInputError("文章必须说明用途、目标读者、解决的问题、发布渠道及验收办法", 400);
+		if (!(draft.publicationPlan as { contentStrategy?: unknown }).contentStrategy)
+			throw new HttpInputError("请根据实际问题说明内容形式、选择理由和篇幅安排，不要套用固定文章结构", 400);
+		if (!(draft.targetPromptIds as string[]).length)
+			throw new HttpInputError("文章必须关联实际监测问题，说明要回答客户的哪个疑问", 400);
+	}
+	if (
+		purpose === "report_narrative" &&
+		(draft.geoRecommendations as Array<Record<string, unknown>>).some(
+			(r) => !r.deliveryType || !r.ownerRole || !r.acceptanceCriteria,
+		)
+	) {
+		throw new HttpInputError("每条建议必须明确交付类型、负责人角色和验收办法", 400);
+	}
+	if (
+		purpose === "quality_review" &&
+		(draft as { reviewedNarrativeRunId: string }).reviewedNarrativeRunId !== approvedNarrativeId
+	) {
+		throw new HttpInputError("质量检查引用的不是当前最新已批准报告叙述", 409);
+	}
+	if (purpose === "content_brief" && (draft as { taskId: string }).taskId !== targetTaskId) {
+		throw new HttpInputError("内容草稿引用了错误的整改任务", 400);
+	}
+}
+
+async function loadExternalDraftBatchContext(database: Database, projectId: string, batchId: string | null) {
+	if (!batchId) return { measurement: null, baselineMeasurement: null };
+	const batch = (
+		await database.query<{ kind: string; compare_to_batch_id: string | null }>(
+			"SELECT kind, compare_to_batch_id FROM experiment_batches WHERE id=$1 AND project_id=$2",
+			[batchId, projectId],
+		)
+	).rows[0];
+	if (!batch) throw new HttpInputError("采集批次不存在或不属于当前客户", 404);
+	await assertBatchCaptureContract(database, batchId);
+	const measurement = await currentMeasurement(database, batchId);
+	if (!measurement?.snapshotId || measurement.payload?.overall.status === "unavailable") {
+		throw new HttpInputError("请先通过 geo_submit_semantic_judgments 完成 V2 语义测量并生成有效指标快照", 409);
+	}
+	const baselineId = batch.kind === "retest" ? batch.compare_to_batch_id : null;
+	const baselineMeasurement = baselineId ? await currentMeasurement(database, baselineId) : null;
+	if (baselineId && !baselineMeasurement?.snapshotId) throw new HttpInputError("请先等待基线 V2 测量完成", 409);
+	return { measurement, baselineMeasurement };
+}
+
+async function loadExternalDraftContext(
+	database: Database,
+	projectId: string,
+	input: z.infer<typeof externalDraftInputSchema>,
+) {
+	const batchId = input.batchId ?? null;
+	if (["report_narrative", "quality_review", "optimization_article"].includes(input.purpose) && !batchId) {
+		throw new HttpInputError("报告与文章草稿必须绑定采集批次", 400);
+	}
+	const { measurement, baselineMeasurement } = await loadExternalDraftBatchContext(database, projectId, batchId);
+	const targetRef: AgentTargetRef | null =
+		input.targetRef ?? (input.targetTaskId ? { taskId: input.targetTaskId } : null);
+	const targetTaskId = input.targetTaskId ?? targetRef?.taskId ?? null;
+	if (targetTaskId) {
+		const task = (
+			await database.query("SELECT id FROM remediation_tasks WHERE id=$1 AND project_id=$2", [targetTaskId, projectId])
+		).rows[0];
+		if (!task) throw new HttpInputError("整改任务不存在或不属于当前客户", 404);
+	}
+	const approvedNarrativeId = await resolveApprovedNarrativeForQuality(database, projectId, batchId, input.purpose);
+	if (input.purpose === "optimization_article") {
+		if (!targetRef?.narrativeRunId || targetRef.recommendationIndex == null) {
+			throw new HttpInputError("优化文章草稿必须指定已批准报告叙述 ID 与内容类 GEO 建议序号", 400);
+		}
+		const recommendation = await loadTargetRecommendation(database, projectId, targetRef);
+		if (recommendation?.deliveryType !== "content") {
+			throw new HttpInputError("只有已分类为内容优化（content）的建议可提交文章草稿", 409);
+		}
+	}
+	return { batchId, measurement, baselineMeasurement, targetRef, targetTaskId, approvedNarrativeId };
+}
+
+async function resolveApprovedNarrativeForQuality(
+	database: Database,
+	projectId: string,
+	batchId: string | null,
+	purpose: AgentPurpose,
+): Promise<string | null> {
+	if (purpose !== "quality_review" || !batchId) return null;
+	const row = (
+		await database.query<{ id: string }>(
+			`SELECT id FROM agent_runs WHERE project_id=$1 AND batch_id=$2
+			 AND purpose='report_narrative' AND status='approved' ORDER BY approved_at DESC LIMIT 1`,
+			[projectId, batchId],
+		)
+	).rows[0];
+	if (!row) throw new HttpInputError("提交质量检查草稿前，必须先由人工在 Dashboard 批准同批次的报告叙述", 409);
+	return row.id;
+}
+
+async function validateExternalDraftEvidenceAndPrompts(
+	database: Database,
+	projectId: string,
+	batchId: string | null,
+	purpose: AgentPurpose,
+	draft: Record<string, unknown>,
+	evidenceIds: string[],
+): Promise<void> {
+	const allowedEvidence = await knownEvidenceIds(database, projectId, batchId);
+	const unknownDeclared = evidenceIds.filter((id) => !allowedEvidence.has(id));
+	if (unknownDeclared.length) throw new HttpInputError(`草稿引用了未知或越权证据：${unknownDeclared.join("、")}`, 400);
+	const draftEvidenceIds = collectDraftEvidenceIds(draft);
+	const unknownDraftEvidence = draftEvidenceIds.filter((id) => !allowedEvidence.has(id) || !evidenceIds.includes(id));
+	if (unknownDraftEvidence.length) {
+		throw new HttpInputError(`草稿正文引用了未声明、未知或越权证据：${unknownDraftEvidence.join("、")}`, 400);
+	}
+	if (purpose === "report_narrative") {
+		await validateReportNarrativeSources(database, projectId, batchId, draft);
+	}
+	const measurementContext = await readAgentMeasurementContext(database, projectId, batchId, null);
+	const allowedPrompts = new Set(
+		measurementContext.frozenBatchConfig?.prompts.map((p) => p.id) ??
+			(
+				await database.query<{ id: string }>("SELECT id FROM prompts WHERE project_id=$1 AND archived_at IS NULL", [
+					projectId,
+				])
+			).rows.map((row) => row.id),
+	);
+	const unknownPrompts = extractDraftPromptIds(purpose, draft).filter((id) => !allowedPrompts.has(id));
+	if (unknownPrompts.length) throw new HttpInputError(`草稿引用了未知问题：${unknownPrompts.join("、")}`, 400);
+}
+
+/**
+ * 零 Key MCP Agent 草稿提交入口：复用与 HRouter Agent 完全相同的 Schema、证据归属、引用核验与人工审批门禁。
+ * 永远写入 status='awaiting_approval'，严禁自批，由用户在 Dashboard「审批中心」人工批准后物化生效。
+ */
+export async function submitExternalAgentDraft(
+	database: Database,
+	projectId: string,
+	rawInput: unknown,
+	actorInput?: ExecutionActor,
+): Promise<{ id: string; status: "awaiting_approval"; purpose: AgentPurpose; metricSnapshotId: string | null }> {
+	const input = externalDraftInputSchema.parse(rawInput);
+	const project = (
+		await database.query<{ id: string; organization_id: string }>(
+			"SELECT id,organization_id FROM projects WHERE id=$1 AND deleted_at IS NULL",
+			[projectId],
+		)
+	).rows[0];
+	if (!project) throw new HttpInputError("客户项目不存在", 404);
+	const actor = actorInput ?? { kind: "unassigned" };
+	await authorizeAction(database, actor, `agent.draft.${input.purpose}`, {
+		organizationId: project.organization_id,
+		projectId,
+	});
+
+	const ctx = await loadExternalDraftContext(database, projectId, input);
+	const draft = draftSchemas[input.purpose].parse(input.draft) as Record<string, unknown>;
+	validateExternalDraftRules(input.purpose, draft, ctx.targetTaskId, ctx.approvedNarrativeId);
+	await validateExternalDraftEvidenceAndPrompts(
+		database,
+		projectId,
+		ctx.batchId,
+		input.purpose,
+		draft,
+		input.evidenceIds,
+	);
+
+	const id = randomUUID();
+	const modelLabel = input.agentModelId?.trim() || "local-mcp-agent";
+	const finalDraft = input.agentSummary ? { ...draft, agentSummary: input.agentSummary } : draft;
+	await database.transaction(async (tx) => {
+		await tx.query(
+			`INSERT INTO agent_runs (
+				id,organization_id,project_id,batch_id,purpose,status,model,prompt_version,
+				target_ref,metric_snapshot_id,baseline_metric_snapshot_id,execution_actor,
+				evidence_ids,tool_trace,draft,completed_at
+			) VALUES ($1,$2,$3,$4,$5,'awaiting_approval',$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12::jsonb,'[]'::jsonb,$13::jsonb,now())`,
+			[
+				id,
+				project.organization_id,
+				projectId,
+				ctx.batchId,
+				input.purpose,
+				modelLabel,
+				`${PROMPT_VERSION}:mcp`,
+				ctx.targetRef ? JSON.stringify(ctx.targetRef) : null,
+				ctx.measurement?.snapshotId ?? null,
+				ctx.baselineMeasurement?.snapshotId ?? null,
+				JSON.stringify(actor),
+				JSON.stringify([...new Set(input.evidenceIds)]),
+				JSON.stringify(finalDraft),
+			],
+		);
+		await tx.query(
+			`INSERT INTO audit_logs (id,organization_id,actor_user_id,action,target_type,target_id,metadata)
+			 VALUES ($1,$2,$3,'agent.mcp_draft_submitted','agent_run',$4,$5::jsonb)`,
+			[
+				randomUUID(),
+				project.organization_id,
+				actor.kind === "user" ? actor.userId : null,
+				id,
+				JSON.stringify({ projectId, batchId: ctx.batchId, purpose: input.purpose, model: modelLabel }),
+			],
+		);
+	});
+	return {
+		id,
+		status: "awaiting_approval",
+		purpose: input.purpose,
+		metricSnapshotId: ctx.measurement?.snapshotId ?? null,
+	};
+}

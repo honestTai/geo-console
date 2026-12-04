@@ -344,9 +344,9 @@ export function Settings() {
 				: "先保存 API Key，系统会自动读取可用的 GPT 模型");
 	return (
 		<Page
-			eyebrow="平台设置"
-			title="模型与联网平台"
-			description="模型、搜索平台和访问密钥。"
+			eyebrow="可选高级配置"
+			title="云端密钥与模型（可选）"
+			description="纯 MCP 模式支持零 Key 跑通完整 GEO 闭环；仅当需要 7×24 无人值守云端定时采集或内置 HRouter Agent 后台分析时，才需在此填写密钥。"
 			extra={
 				<div className="actions">
 					<TransferButtons

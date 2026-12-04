@@ -64,6 +64,12 @@ import { actorFromIdentity } from "./authorization";
 import { routeMatch } from "./http-routes";
 import { parsePagination } from "./pagination";
 import { json, readJson } from "./utils";
+import {
+	claimBrowserCaptureJob,
+	listBrowserPlatformPolicies,
+	releaseBrowserCaptureJob,
+	updateBrowserPlatformPolicy,
+} from "./zero-key-mcp";
 
 /**
  * Runner protocol routes (`/api/runner/v1/*`).
@@ -582,6 +588,27 @@ export async function handleAgentPlatformRoutes(
 			200,
 			await recordPlatformReplyReceipt(database, identity.organizationId, draftId, await readJson(request), actor),
 		);
+		return true;
+	}
+
+	if (path === "/api/agent-platform/browser-batches/platforms" && method === "GET") {
+		json(response, 200, await listBrowserPlatformPolicies(database, identity.organizationId));
+		return true;
+	}
+
+	const browserPlatformRoute = routeMatch(path, /^\/api\/agent-platform\/browser-batches\/platforms\/([^/]+)$/);
+	if (browserPlatformRoute && method === "PUT") {
+		json(response, 200, await updateBrowserPlatformPolicy(database, browserPlatformRoute[0], await readJson(request)));
+		return true;
+	}
+
+	if (path === "/api/agent-platform/browser-batches/claim" && method === "POST") {
+		json(response, 200, await claimBrowserCaptureJob(database, identity.organizationId, await readJson(request)));
+		return true;
+	}
+
+	if (path === "/api/agent-platform/browser-batches/release" && method === "POST") {
+		json(response, 200, await releaseBrowserCaptureJob(database, identity.organizationId, await readJson(request)));
 		return true;
 	}
 

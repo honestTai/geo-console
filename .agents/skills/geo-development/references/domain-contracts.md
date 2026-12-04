@@ -1,10 +1,17 @@
 # GEO Console Domain Contracts
 
+## 纯 MCP 零 Key 优先与浏览器子智能体正式批次契约（迁移 `0039`）
+
+- 采集口径严格隔离：`queryCaptureV2Schema` 允许两种互斥正式口径：`llm_search_api`（5 大云端 API 平台）与 `agent_browser`（9 大网页平台：`deepseek_web`、`kimi_web`、`doubao_web`、`qwen_web`、`yuanbao_web`、`chatgpt_web`、`perplexity_web`、`claude_web`、`gemini_web`，适配器版本 `agent-browser.v1`）。`measurementContractSchema` 强制 `surfaces.api.enabled !== surfaces.consumerApp.enabled`，且 `FrozenBatchConfig.captureMode` 与 `browserCapture.accountCategory` 参与 `areBatchConfigsComparable` 哈希比较，保证浏览器网页端批次与云端 API 批次永不混比，匿名会话与已登录会话也不混比。
+- 跨客户多任务并发租约协调（`0039` `browser_platform_policies` + `apps/worker/src/zero-key-mcp.ts`）：`agent_browser` 批次入队 `jobs.type = 'browser_capture'`（云端 Capture Worker 绝不消费）。`claimBrowserCaptureJob` 在数据库事务中对平台策略行加锁，跨全部客户统一校验 `max_concurrency`（默认 1）、`min_interval_seconds`（默认 10 秒）与 `daily_cap`（默认 200），并发受限时返回 `platform_busy` / `platform_cooldown` / `daily_cap_reached` 与 `retryAfterSeconds`；每次领取强制返回 `isolationPolicy: { mode: "fresh_isolated_context" }`，禁止多客户/多题共享聊天上下文，遇登录/验证码必须诚实上报 `login_required` / `challenge_required`，严禁绕过。
+- 零 Key 语义判定与结构化草稿审批边界：`semanticContractSchema.modelProvider` 支持 `"mcp_agent"`（`semantic-worker` 跳过 `mcp_agent` 运行，避免报缺 HRouter Key）。`submitBatchSemanticObservations` 对本地 Agent 提交的原子语义判定逐条执行 `validateSemanticObservation` 原文片段与品牌白名单校验，并在 `finalize=true` 时立即用确定性 V2 算法计算并落库 `metric_snapshots`。`submitExternalAgentDraft`（`apps/worker/src/agent.ts`）复用完全相同的 `draftSchemas`、项目证据归属与引用 URL 校验，始终写入 `agent_runs(status='awaiting_approval')`，严禁 MCP 自批；人工在 Dashboard「审批中心」批准报告叙述与质检后，`createReportSnapshot` 即可零 Key 冻结快照并渲染 HTML/PDF/Word。
+- 浏览器观测官网审计：`submitAgentWebsiteAudit` 仅接受与客户 `projects.domain` 匹配的网址，将浏览器子智能体观测到的 `geo.website-audit.v2` 不可变证据追加写入 `website_audits`，不削弱 `public-http.ts` 对服务端抓取的私网/保留 IP（SSRF）拦截。
+
 ## 单管理员、本地 MCP 与只读 Dashboard 契约（迁移 `0038`）
 
 - 鉴权收敛：`0038_single_admin_dashboard_mcp.sql` 删除全部 `/api/rbac/*` 与 `/api/users*` 策略与路由并停用历史非管理员行；`apps/worker/src/authorization/principal.ts` 单 SQL 快照仅放行活跃单管理员（`is_super_admin=true OR role='admin'`），不再连接 `roles/user_roles/role_permissions/user_project_access`。`auth.ts` 额外支持长度 ≥16 的静态 `GEO_API_TOKEN` Bearer 令牌及 `x-geo-client: mcp` 登录返回 `sessionToken`。
 - 客户隔离与只读保护不变：所有 HTTP、Artifact 与后台执行仍通过 `authorization_policies` + `authorization/resources.ts` 按 `project_id` 解析归属并调用 `assertProjectAccess`（封档项目只读 409、逻辑删除项目 404），数据库触发器 `geo_guard_project_row` 维持不变。
-- 本地 MCP 安全边界：`apps/mcp-server`（`@geo/mcp-server`）暴露 39 个全链路工具覆盖系统设置、客户建档/范围、采集监测、官网审计、诊断整改、知识库/Vault、文章/发布、报告/归因及 P4–P6（含 `0038` 新增的 4 条 P4–P5 直连策略与 `/api/mcp/info`），但**刻意不提供任何高风险门禁/草稿/对外回复自批工具**；审批裁决由用户在只读 Dashboard「审批中心」完成。
+- 本地 MCP 安全边界：`apps/mcp-server`（`@geo/mcp-server`）暴露 46 个全链路工具覆盖零 Key 浏览器正式批次、平台并发租约、语义/草稿/官网审计写回、系统设置、客户建档/范围、采集监测、官网审计、诊断整改、知识库/Vault、文章/发布、报告/归因及 P4–P6，但**刻意不提供任何高风险门禁/草稿/对外回复自批工具**；MCP 提交 `usableForPublic=true` Vault 笔记时强制生成 `public_knowledge` 门禁，审批裁决一律由用户在只读 Dashboard「审批中心」完成。
 
 ## 多 Agent 平台契约（P1–P6）
 

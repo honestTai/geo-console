@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { areBatchConfigsComparable, type Database, type FrozenBatchConfig, readEncryptedCredential } from "@geo/core";
+import {
+	AGENT_BROWSER_ADAPTER_VERSION,
+	areBatchConfigsComparable,
+	type Database,
+	type FrozenBatchConfig,
+	readEncryptedCredential,
+} from "@geo/core";
 import {
 	ALGORITHM_VERSION,
 	type FrozenMeasurementContract,
@@ -53,7 +59,7 @@ export type MeasurementPayload = {
 	evidenceIds: string[];
 	consumerApp: { status: "not_configured"; metrics: null };
 };
-const brandsFor = (projectId: string, config: FrozenBatchConfig) => [
+export const brandsFor = (projectId: string, config: FrozenBatchConfig) => [
 	{ id: projectId, name: config.project.name, aliases: config.project.aliases },
 	...config.competitors,
 ];
@@ -61,9 +67,37 @@ export async function freezeMeasurement(
 	database: Database,
 	organizationId: string,
 	config: FrozenBatchConfig,
+	options?: { semanticMode?: "hrouter" | "mcp_agent"; agentModelId?: string },
 ): Promise<FrozenMeasurementContract> {
-	const model = await getHRouterConfig(database, organizationId);
-	if (!model.model) throw new HttpInputError("V2 语义测量需要先在平台设置选择 GPT 模型");
+	const isBrowserBatch = config.captureMode === "agent_browser";
+	const useMcpSemantic =
+		options?.semanticMode === "mcp_agent" || (isBrowserBatch && options?.semanticMode !== "hrouter");
+	const semantic = useMcpSemantic
+		? {
+				schemaVersion: "geo.semantic-observation.v1" as const,
+				promptVersion: "semantic.atomic.v1" as const,
+				modelProvider: "mcp_agent" as const,
+				modelId: options?.agentModelId?.trim() || "local-mcp-agent",
+				modelRevision: null,
+				endpoint: "mcp://local-agent",
+				validatorVersion: "semantic.evidence.v1" as const,
+				adjudicationPolicyVersion: "independent-agreement.v1" as const,
+			}
+		: await (async () => {
+				const model = await getHRouterConfig(database, organizationId);
+				if (!model.model)
+					throw new HttpInputError("V2 语义测量需要先在平台设置选择 GPT 模型（或使用零 Key MCP 语义模式）");
+				return {
+					schemaVersion: "geo.semantic-observation.v1" as const,
+					promptVersion: "semantic.atomic.v1" as const,
+					modelProvider: "hrouter" as const,
+					modelId: model.model,
+					modelRevision: null,
+					endpoint: model.baseUrl,
+					validatorVersion: "semantic.evidence.v1" as const,
+					adjudicationPolicyVersion: "independent-agreement.v1" as const,
+				};
+			})();
 	return measurementContractSchema.parse({
 		contractVersion: "geo.visibility-measurement.v2",
 		sampling: {
@@ -73,16 +107,7 @@ export async function freezeMeasurement(
 			minimumSuccessfulRepeatsPerPrompt: Math.ceil((config.repeats * 2) / 3),
 			minimumPromptCoverage: 0.8,
 		},
-		semantic: {
-			schemaVersion: "geo.semantic-observation.v1",
-			promptVersion: "semantic.atomic.v1",
-			modelProvider: "hrouter",
-			modelId: model.model,
-			modelRevision: null,
-			endpoint: model.baseUrl,
-			validatorVersion: "semantic.evidence.v1",
-			adjudicationPolicyVersion: "independent-agreement.v1",
-		},
+		semantic,
 		metrics: {
 			algorithmVersion: ALGORITHM_VERSION,
 			intervalMethod: "cluster-bootstrap-percentile",
@@ -95,7 +120,9 @@ export async function freezeMeasurement(
 			reportabilityPolicyVersion: "coverage-gates.v1",
 			driftPolicyVersion: "paired-delta95.v1",
 		},
-		surfaces: { api: { enabled: true }, consumerApp: { enabled: false, contractVersion: null } },
+		surfaces: isBrowserBatch
+			? { api: { enabled: false }, consumerApp: { enabled: true, contractVersion: AGENT_BROWSER_ADAPTER_VERSION } }
+			: { api: { enabled: true }, consumerApp: { enabled: false, contractVersion: null } },
 	});
 }
 export async function createMeasurementRun(
@@ -115,10 +142,11 @@ export async function createMeasurementRun(
 	);
 	return id;
 }
-async function rawCaptures(database: Database, batchId: string): Promise<QueryCaptureV2[]> {
+export async function rawCaptures(database: Database, batchId: string): Promise<QueryCaptureV2[]> {
 	const rows = await database.query(
 		`SELECT c.*,p.question,pr.region,pr.language FROM query_captures c
-		JOIN prompts p ON p.id=c.prompt_id JOIN projects pr ON pr.id=c.project_id WHERE c.batch_id=$1 AND c.capture_mode='llm_search_api' ORDER BY c.id`,
+		JOIN prompts p ON p.id=c.prompt_id JOIN projects pr ON pr.id=c.project_id
+		WHERE c.batch_id=$1 AND c.capture_mode IN ('llm_search_api','agent_browser') ORDER BY c.id`,
 		[batchId],
 	);
 	return rows.rows.map(captureFromRow).filter((c): c is QueryCaptureV2 => c.schemaVersion === "geo.query-capture.v2");
@@ -219,11 +247,12 @@ export async function queueSemanticCaptures(database: Database): Promise<void> {
 		SELECT 'semantic:'||r.id||':'||c.id,'semantic_parse',jsonb_build_object('runId',r.id,'captureId',c.id),'pending',2
 		FROM semantic_parse_runs r JOIN query_captures c ON c.batch_id=r.batch_id
  JOIN organizations org ON org.id=r.organization_id AND org.suspended_at IS NULL
-		WHERE r.status IN ('queued','running') AND c.status='complete' AND c.capture_mode='llm_search_api'
+		WHERE r.status IN ('queued','running') AND c.status='complete' AND c.capture_mode IN ('llm_search_api','agent_browser')
+		AND COALESCE(r.contract->'semantic'->>'modelProvider','hrouter')='hrouter'
 		AND r.id=(SELECT id FROM semantic_parse_runs WHERE batch_id=r.batch_id ORDER BY created_at DESC,id DESC LIMIT 1)
 		ON CONFLICT DO NOTHING`);
 }
-async function recordPass(
+export async function recordPass(
 	database: Database,
 	run: Run,
 	capture: QueryCaptureV2,
@@ -232,6 +261,7 @@ async function recordPass(
 	validation: SemanticValidation,
 	usage: unknown = null,
 	reviewedBy: string | null = null,
+	recordHRouterCost = true,
 ): Promise<string> {
 	const id = randomUUID();
 	const key = `semantic/${run.project_id}/${id}.json`;
@@ -253,7 +283,7 @@ async function recordPass(
 			reviewedBy,
 		],
 	);
-	if (passKind !== "human")
+	if (passKind !== "human" && recordHRouterCost)
 		await database.query(
 			`INSERT INTO project_costs(id,project_id,batch_id,provider_id,operation,usage,cost_micros)
 		VALUES($1,$2,$3,'hrouter_gpt','semantic_parse',$4::jsonb,NULL)`,
@@ -421,11 +451,109 @@ export async function runOneSemanticJob(database: Database, owner: string): Prom
 	return true;
 }
 
+export async function computeAndSaveMetricSnapshot(
+	tx: Database,
+	run: Run,
+): Promise<{ snapshotId: string; status: string; payload: MeasurementPayload }> {
+	const captures = await rawCaptures(tx, run.batch_id);
+	const batch = (
+		await tx.query<{ config: FrozenBatchConfig; config_hash: string }>(
+			"SELECT config,config_hash FROM experiment_batches WHERE id=$1",
+			[run.batch_id],
+		)
+	).rows[0];
+	const config = parseJsonColumn(batch.config);
+	const contract = measurementContractSchema.parse(parseJsonColumn(run.contract));
+	const records = (
+		await tx.query<{ id: string; capture_id: string; observation: SemanticObservation }>(
+			`SELECT o.id,o.capture_id,o.observation FROM semantic_selections s
+			JOIN semantic_observations o ON o.id=s.observation_id WHERE s.run_id=$1 ORDER BY o.id`,
+			[run.id],
+		)
+	).rows;
+	const observations: AdoptedObservation[] = records.map((o) => ({
+		id: o.id,
+		captureId: o.capture_id,
+		contract: contract.semantic,
+		observation: parseJsonColumn(o.observation),
+	}));
+	const perPlatform = Object.fromEntries(
+		config.platforms.map((platform) => [
+			platform,
+			calculateVisibilityMetrics({
+				captures: captures.filter((c) => c.engine === platform),
+				observations,
+				promptIds: config.prompts.map((p) => p.id),
+				targetBrandId: run.project_id,
+				targetDomains: config.project.domain ? [config.project.domain] : [],
+				brands: brandsFor(run.project_id, config),
+				contract,
+			}),
+		]),
+	);
+	const executionFailedSamples = Number(
+		(
+			await tx.query<{ count: number }>(
+				`SELECT count(*)::int AS count FROM jobs j WHERE j.type IN ('capture','browser_capture')
+			AND j.payload->>'batchId'=$1 AND j.status='failed' AND NOT EXISTS(SELECT 1 FROM query_captures c WHERE c.job_id=j.id)`,
+				[run.batch_id],
+			)
+		).rows[0].count,
+	);
+	const payload: MeasurementPayload = {
+		version: "geo.visibility-measurement.v2",
+		contract,
+		configHash: batch.config_hash,
+		perPlatform,
+		overall: calculateEqualWeightedOverall(Object.values(perPlatform), contract),
+		validSamples: captures.filter((c) => c.status === "complete").length,
+		failedSamples: captures.filter((c) => c.status !== "complete").length + executionFailedSamples,
+		expectedSamples: config.prompts.length * config.platforms.length * config.repeats,
+		executionFailedSamples,
+		observationIds: records.map((o) => o.id),
+		evidenceIds: [
+			...new Set(Object.values(perPlatform).flatMap((p) => p.prompts.flatMap((q) => q.evidenceIds))),
+		].sort(),
+		consumerApp: { status: "not_configured", metrics: null },
+	};
+	const id = randomUUID();
+	await tx.query(
+		`INSERT INTO metric_snapshots(id,run_id,batch_id,algorithm_version,contract_hash,input_hash,payload,payload_hash,status)
+			VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)`,
+		[
+			id,
+			run.id,
+			run.batch_id,
+			ALGORITHM_VERSION,
+			run.contract_hash,
+			sha256(
+				stableJson({
+					observations: payload.observationIds,
+					captures: captures.map((c) => c.captureId),
+					executionFailedSamples,
+				}),
+			),
+			JSON.stringify(payload),
+			sha256(stableJson(payload)),
+			payload.overall.status,
+		],
+	);
+	const nextStatus =
+		payload.overall.status === "ready" ? "ready" : payload.overall.status === "limited" ? "partial" : "failed";
+	await tx.query(
+		"UPDATE semantic_parse_runs SET current_metric_id=$2,status=$3,completed_at=now(),updated_at=now() WHERE id=$1",
+		[run.id, id, nextStatus],
+	);
+	return { snapshotId: id, status: nextStatus, payload };
+}
+
 export async function finalizeMeasurements(database: Database): Promise<void> {
 	const runs = await database.query<{
 		id: string;
 	}>(`SELECT r.id FROM semantic_parse_runs r JOIN experiment_batches b ON b.id=r.batch_id
-		WHERE r.status IN ('queued','running') AND b.status IN ('complete','partial') ORDER BY r.created_at LIMIT 10`);
+		WHERE r.status IN ('queued','running') AND b.status IN ('complete','partial')
+		AND COALESCE(r.contract->'semantic'->>'modelProvider','hrouter')='hrouter'
+		ORDER BY r.created_at LIMIT 10`);
 	for (const row of runs.rows)
 		await database
 			.transaction(async (tx) => {
@@ -438,105 +566,15 @@ export async function finalizeMeasurements(database: Database): Promise<void> {
 					)
 				).rows.length;
 				if (pending) return;
-				const captures = await rawCaptures(tx, run.batch_id);
 				const missing = (
 					await tx.query(
-						`SELECT c.id FROM query_captures c WHERE c.batch_id=$1 AND c.status='complete' AND c.capture_mode='llm_search_api'
+						`SELECT c.id FROM query_captures c WHERE c.batch_id=$1 AND c.status='complete' AND c.capture_mode IN ('llm_search_api','agent_browser')
 			AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.type='semantic_parse' AND j.payload->>'runId'=$2 AND j.payload->>'captureId'=c.id) LIMIT 1`,
 						[run.batch_id, run.id],
 					)
 				).rows.length;
 				if (missing) return;
-				const batch = (
-					await tx.query<{ config: FrozenBatchConfig; config_hash: string }>(
-						"SELECT config,config_hash FROM experiment_batches WHERE id=$1",
-						[run.batch_id],
-					)
-				).rows[0];
-				const config = parseJsonColumn(batch.config);
-				const contract = measurementContractSchema.parse(parseJsonColumn(run.contract));
-				const records = (
-					await tx.query<{ id: string; capture_id: string; observation: SemanticObservation }>(
-						`SELECT o.id,o.capture_id,o.observation FROM semantic_selections s
-			JOIN semantic_observations o ON o.id=s.observation_id WHERE s.run_id=$1 ORDER BY o.id`,
-						[run.id],
-					)
-				).rows;
-				const observations: AdoptedObservation[] = records.map((o) => ({
-					id: o.id,
-					captureId: o.capture_id,
-					contract: contract.semantic,
-					observation: parseJsonColumn(o.observation),
-				}));
-				const perPlatform = Object.fromEntries(
-					config.platforms.map((platform) => [
-						platform,
-						calculateVisibilityMetrics({
-							captures: captures.filter((c) => c.engine === platform),
-							observations,
-							promptIds: config.prompts.map((p) => p.id),
-							targetBrandId: run.project_id,
-							targetDomains: config.project.domain ? [config.project.domain] : [],
-							brands: brandsFor(run.project_id, config),
-							contract,
-						}),
-					]),
-				);
-				const executionFailedSamples = Number(
-					(
-						await tx.query<{ count: number }>(
-							`SELECT count(*)::int AS count FROM jobs j WHERE j.type='capture'
-			AND j.payload->>'batchId'=$1 AND j.status='failed' AND NOT EXISTS(SELECT 1 FROM query_captures c WHERE c.job_id=j.id)`,
-							[run.batch_id],
-						)
-					).rows[0].count,
-				);
-				const payload: MeasurementPayload = {
-					version: "geo.visibility-measurement.v2",
-					contract,
-					configHash: batch.config_hash,
-					perPlatform,
-					overall: calculateEqualWeightedOverall(Object.values(perPlatform), contract),
-					validSamples: captures.filter((c) => c.status === "complete").length,
-					failedSamples: captures.filter((c) => c.status !== "complete").length + executionFailedSamples,
-					expectedSamples: config.prompts.length * config.platforms.length * config.repeats,
-					executionFailedSamples,
-					observationIds: records.map((o) => o.id),
-					evidenceIds: [
-						...new Set(Object.values(perPlatform).flatMap((p) => p.prompts.flatMap((q) => q.evidenceIds))),
-					].sort(),
-					consumerApp: { status: "not_configured", metrics: null },
-				};
-				const id = randomUUID();
-				await tx.query(
-					`INSERT INTO metric_snapshots(id,run_id,batch_id,algorithm_version,contract_hash,input_hash,payload,payload_hash,status)
-			VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)`,
-					[
-						id,
-						run.id,
-						run.batch_id,
-						ALGORITHM_VERSION,
-						run.contract_hash,
-						sha256(
-							stableJson({
-								observations: payload.observationIds,
-								captures: captures.map((c) => c.captureId),
-								executionFailedSamples,
-							}),
-						),
-						JSON.stringify(payload),
-						sha256(stableJson(payload)),
-						payload.overall.status,
-					],
-				);
-				await tx.query(
-					"UPDATE semantic_parse_runs SET current_metric_id=$2,status=$3,completed_at=now(),updated_at=now() WHERE id=$1",
-					[
-						run.id,
-						id,
-						payload.overall.status === "ready" ? "ready" : payload.overall.status === "limited" ? "partial" : "failed",
-					],
-				);
+				await computeAndSaveMetricSnapshot(tx, run);
 			})
 			.catch(async (error) => {
 				measurementLogger.error("semantic.snapshot_failed", safeErrorMessage(error), { traceId: row.id });

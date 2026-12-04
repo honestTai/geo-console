@@ -48,8 +48,12 @@ async function captureInput(database: Database, batchId: string, captureId: stri
 		)
 	).rows[0];
 	if (!row) throw new HttpInputError("回答不属于此批次", 404);
-	if (row.status !== "complete" || row.capture_mode !== "llm_search_api" || !row.answer_text?.trim())
-		throw new HttpInputError("只能分析已有完整原文的 API 回答");
+	if (
+		row.status !== "complete" ||
+		(row.capture_mode !== "llm_search_api" && row.capture_mode !== "agent_browser") ||
+		!row.answer_text?.trim()
+	)
+		throw new HttpInputError("只能分析已有完整原文的 V2 回答");
 	const config = parseJsonColumn(row.config);
 	const question = config.prompts.find((prompt) => prompt.id === row.prompt_id)?.question;
 	if (!question) throw new HttpInputError("回答的问题不在冻结配置中", 409);

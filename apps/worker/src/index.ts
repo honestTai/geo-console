@@ -1,11 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { geoPaths, migrateDatabase, openDatabase, searchProviderIds, sweepExpiredAgentTasks } from "@geo/core";
+import {
+	browserPlatformIds,
+	geoPaths,
+	migrateDatabase,
+	openDatabase,
+	searchProviderIds,
+	sweepExpiredAgentTasks,
+} from "@geo/core";
 import { checkLogService, LogServiceUnavailableError, StructuredLogger, safeErrorMessage } from "@geo/logging";
 import { ADAPTER_VERSION } from "@geo/search-providers";
 import { z } from "zod";
-import { approveAgentRun, enqueueAgentDraft, enqueueTaskContentAgent, listAgentRuns, rejectAgentRun } from "./agent";
+import {
+	approveAgentRun,
+	enqueueAgentDraft,
+	enqueueTaskContentAgent,
+	listAgentRuns,
+	rejectAgentRun,
+	submitExternalAgentDraft,
+} from "./agent";
 import { handleAgentPlatformRoutes, handleRunnerRoutes } from "./agent-platform-routes";
 import { enqueueAnswerAnalysis, getAnswerAnalysis } from "./answer-analysis";
 import { apiErrorResponse } from "./api-errors";
@@ -119,6 +133,7 @@ import {
 	updateSessionSettings,
 	waitForSessionUpdates,
 } from "./workbench";
+import { submitAgentWebsiteAudit, submitBatchBrowserCapture, submitBatchSemanticObservations } from "./zero-key-mcp";
 
 const host = process.env.GEO_WORKER_HOST?.trim() || "127.0.0.1";
 const port = Number(process.env.GEO_WORKER_PORT || 3010);
@@ -286,6 +301,29 @@ async function handleProjectRoutes(
 		json(response, 201, await auditProject(database, audit[0]));
 		return true;
 	}
+	const agentAudit = routeMatch(path, /^\/api\/projects\/([^/]+)\/audit\/agent-submit$/);
+	if (agentAudit && request.method === "POST") {
+		json(
+			response,
+			201,
+			await submitAgentWebsiteAudit(database, identity.organizationId, agentAudit[0], await readJson(request)),
+		);
+		return true;
+	}
+	const agentDraftSubmit = routeMatch(path, /^\/api\/projects\/([^/]+)\/agent-runs\/submit-draft$/);
+	if (agentDraftSubmit && request.method === "POST") {
+		json(
+			response,
+			201,
+			await submitExternalAgentDraft(
+				database,
+				agentDraftSubmit[0],
+				await readJson(request, 256 * 1024),
+				actorFromIdentity(identity),
+			),
+		);
+		return true;
+	}
 	const batches = routeMatch(path, /^\/api\/projects\/([^/]+)\/batches$/);
 	if (batches && request.method === "POST") {
 		json(response, 201, await createBatch(database, batches[0], await readJson(request)));
@@ -391,6 +429,35 @@ async function handleBatchTaskRoutes(
 			json(response, 200, await getAnswerAnalysis(database, batchId, captureId, url.searchParams.get("runId")));
 			return true;
 		}
+	}
+	const batchBrowserCapture = routeMatch(path, /^\/api\/batches\/([^/]+)\/browser-captures$/);
+	if (batchBrowserCapture && request.method === "POST") {
+		json(
+			response,
+			201,
+			await submitBatchBrowserCapture(
+				database,
+				identity.organizationId,
+				batchBrowserCapture[0],
+				await readJson(request, 512 * 1024),
+			),
+		);
+		return true;
+	}
+	const batchSemanticSubmit = routeMatch(path, /^\/api\/batches\/([^/]+)\/semantic-observations$/);
+	if (batchSemanticSubmit && request.method === "POST") {
+		json(
+			response,
+			201,
+			await submitBatchSemanticObservations(
+				database,
+				identity.organizationId,
+				batchSemanticSubmit[0],
+				await readJson(request, 512 * 1024),
+				actorUserId,
+			),
+		);
+		return true;
 	}
 	const measurementRoute = routeMatch(path, /^\/api\/batches\/([^/]+)\/measurement(\/review)?$/);
 	if (measurementRoute) {
@@ -1063,6 +1130,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 					? "api_token_or_login"
 					: "admin_login",
 			apiTokenConfigured: Boolean((process.env.GEO_API_TOKEN?.trim() ?? "").length >= 16),
+			zeroKeyReady: true,
+			browserPlatforms: [...browserPlatformIds],
 			configuredProviders: (providers as Array<{ providerId?: string; enabled?: boolean; configured?: boolean }>)
 				.filter((p) => p.enabled && p.configured && p.providerId)
 				.map((p) => String(p.providerId)),
