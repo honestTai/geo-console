@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ExecutionActor } from "@geo/authorization";
-import type { Database } from "@geo/core";
+import { type Database, ingestEvent, routeEvent } from "@geo/core";
 import { z } from "zod";
 import { articleVersion, assertArticlePublishable } from "./article-quality";
 import { loadActorPrincipal, withAuthorizedAction } from "./authorization";
@@ -325,6 +325,43 @@ async function preparePublication(
 	).rows[0];
 	if (duplicate) throw new HttpInputError("该文章版本在此渠道已有另一张有效工单", 409);
 }
+async function applyVerifiedPublication(
+	tx: Database,
+	order: { organization_id: string; project_id: string; article_id: string; article_version: number },
+	orderId: string,
+): Promise<string> {
+	const receipt = (
+		await tx.query<{ id: string; result_url: string }>(
+			"SELECT id,result_url FROM publication_receipts WHERE order_id=$1 ORDER BY submitted_at DESC,id DESC LIMIT 1",
+			[orderId],
+		)
+	).rows[0];
+	if (!receipt) throw new HttpInputError("工单没有发布回执", 409);
+	// Receipt verification confirms this frozen delivery, not GEO improvement or a newer article.
+	await tx.query(
+		"UPDATE optimization_articles SET status='published',published_url=$2,updated_at=now() WHERE id=$1 AND version=$3 AND deleted_at IS NULL",
+		[order.article_id, receipt.result_url, order.article_version],
+	);
+	const pubEv = await ingestEvent(tx, {
+		organizationId: order.organization_id,
+		projectId: order.project_id,
+		source: "webhook",
+		type: "publication.verified",
+		subject: {
+			kind: "publication_order",
+			id: orderId,
+			receiptId: receipt.id,
+			articleId: order.article_id,
+			resultUrl: receipt.result_url,
+		},
+		summary: `发布回执已人工复核：${receipt.result_url}`,
+		link: receipt.result_url,
+		dedupeKey: `pub-verified:${orderId}:${receipt.id}`,
+	});
+	if (!pubEv.duplicate) await routeEvent(tx, pubEv.id);
+	return receipt.id;
+}
+
 export async function transitionPublication(
 	database: Database,
 	orderId: string,
@@ -373,19 +410,7 @@ export async function transitionPublication(
 				);
 			}
 			if (data.status === "verified") {
-				const receipt = (
-					await tx.query<{ id: string; result_url: string }>(
-						"SELECT id,result_url FROM publication_receipts WHERE order_id=$1 ORDER BY submitted_at DESC,id DESC LIMIT 1",
-						[orderId],
-					)
-				).rows[0];
-				if (!receipt) throw new HttpInputError("工单没有发布回执", 409);
-				receiptId = receipt.id;
-				// Receipt verification confirms this frozen delivery, not GEO improvement or a newer article.
-				await tx.query(
-					"UPDATE optimization_articles SET status='published',published_url=$2,updated_at=now() WHERE id=$1 AND version=$3 AND deleted_at IS NULL",
-					[order.article_id, receipt.result_url, order.article_version],
-				);
+				receiptId = await applyVerifiedPublication(tx, order, orderId);
 			}
 			await tx.query(
 				"UPDATE publication_orders SET status=$2,revision=revision+1,updated_at=now(),completed_at=CASE WHEN $2='verified' THEN now() ELSE completed_at END WHERE id=$1",

@@ -18,6 +18,8 @@ import {
 	searchKbNotes,
 } from "@geo/core";
 import { z } from "zod";
+import { translateExtensionDomainError } from "./agent-platform-extensions";
+import { executeP4P6McpTool, matchesP4P6ToolCapability, P4_P6_MCP_TOOLS } from "./agent-platform-mcp-p4p6";
 import { AccessDeniedError, findPolicy } from "./authorization";
 import { approvedKnowledgeSources } from "./customer-knowledge";
 import { HttpInputError } from "./utils";
@@ -207,10 +209,24 @@ export const MCP_TOOL_CATALOG: readonly McpToolDescriptor[] = [
 			additionalProperties: false,
 		},
 	},
+	...P4_P6_MCP_TOOLS,
 ];
+
+const P4_P6_TOOL_NAMES = new Set(P4_P6_MCP_TOOLS.map((t) => t.name));
 
 export function toolsForClaimedRun(capability: string, isMasterRun: boolean): McpToolDescriptor[] {
 	return MCP_TOOL_CATALOG.filter((tool) => {
+		if (P4_P6_TOOL_NAMES.has(tool.name)) {
+			const extTool = P4_P6_MCP_TOOLS.find((t) => t.name === tool.name)!;
+			if (extTool.roleScope === "both") {
+				return (
+					(tool.name === "browser_capture_status" && capability === "capture.browser") ||
+					(tool.name === "comment_sources_status" && capability === "reply.comment") ||
+					(tool.name === "verification_status" && capability.startsWith("verify."))
+				);
+			}
+			return matchesP4P6ToolCapability(extTool, capability, isMasterRun);
+		}
 		if (tool.roleScope === "both") return true;
 		if (tool.roleScope === "master_only") return isMasterRun && capability === "orchestrate";
 		if (tool.name === "propose_kb_revision") return !isMasterRun && capability === "kb.maintain";
@@ -806,7 +822,9 @@ export async function dispatchControlledMcpTool(
 											? await runReadTaskResult(tx, ctx, params.arguments)
 											: params.toolName === "propose_kb_revision"
 												? await runProposeKbRevision(tx, ctx, params.arguments)
-												: await runSubmitTaskArtifact(tx, ctx, params.arguments);
+												: P4_P6_TOOL_NAMES.has(params.toolName)
+													? await executeP4P6McpTool(tx, ctx, params.toolName, params.arguments)
+													: await runSubmitTaskArtifact(tx, ctx, params.arguments);
 
 				await writeMcpAudit(tx, active.organizationId, "agent_platform.mcp_tool_called", params.taskId, {
 					runId: params.runId,
@@ -850,5 +868,5 @@ function translateMcpGatewayError(error: unknown): never {
 	const code = error instanceof Error ? error.message : String(error);
 	const mapped = MCP_ERROR_MAP[code];
 	if (mapped) throw new HttpInputError(mapped.message, mapped.status);
-	throw error;
+	translateExtensionDomainError(error);
 }

@@ -3,6 +3,7 @@ import { StructuredLogger } from "@geo/logging";
 import { startRunnerLoop } from "./runner";
 
 export { type AcpSessionResult, executeAcpAgentSession } from "./acp-client";
+export { probeLocalBrowserRuntime } from "./browser-probe";
 export { mcpStdioBridgePath, type PreparedIsolation, prepareAgentIsolation } from "./isolation";
 export { type LocalMcpProxy, type McpToolSchemaItem, startLocalMcpProxy } from "./mcp-proxy";
 export {

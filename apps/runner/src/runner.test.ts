@@ -26,6 +26,7 @@ import {
 	routeEvent,
 } from "@geo/core";
 import { describe, expect, it } from "vitest";
+import { probeLocalBrowserRuntime } from "./browser-probe";
 import { startLocalMcpProxy } from "./mcp-proxy";
 import { claimNextTaskFromServer, runRunnerOnce, startRunnerLoop } from "./runner";
 import { syncVaultMirror } from "./vault-mirror";
@@ -754,5 +755,33 @@ rl.on("line", async (line) => {
 			await harness.close();
 			await db.close();
 		}
+	});
+
+	it("P4 本机浏览器 CDP 运行态探针：拒绝非回环地址，仅读取本机 /json/version 元信息且离线时安全降级", async () => {
+		await expect(probeLocalBrowserRuntime("http://10.0.0.8:9222")).rejects.toThrow("cdp_must_be_loopback");
+
+		const mockCdp = createServer((req, res) => {
+			if (req.url === "/json/version") {
+				res.statusCode = 200;
+				res.setHeader("content-type", "application/json");
+				res.end(JSON.stringify({ Browser: "Chrome/136.0.0.0", "Protocol-Version": "1.3" }));
+				return;
+			}
+			res.statusCode = 404;
+			res.end();
+		});
+		await new Promise<void>((resolve) => mockCdp.listen(0, "127.0.0.1", resolve));
+		const port = (mockCdp.address() as AddressInfo).port;
+		try {
+			const ready = await probeLocalBrowserRuntime(`http://127.0.0.1:${port}`);
+			expect(ready.runtimeStatus).toBe("ready");
+			expect(ready.diagnostics.browserVersion).toBe("Chrome/136.0.0.0");
+			expect(ready.diagnostics.protocolVersion).toBe("1.3");
+		} finally {
+			await new Promise<void>((resolve) => mockCdp.close(() => resolve()));
+		}
+
+		const offline = await probeLocalBrowserRuntime(`http://127.0.0.1:${port}`);
+		expect(offline.runtimeStatus).toBe("offline");
 	});
 });

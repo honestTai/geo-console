@@ -25,6 +25,8 @@ export const resourceResolvers = {
 	agent_mission: "SELECT organization_id,project_id FROM missions WHERE id=$1",
 	agent_gate: "SELECT organization_id,project_id FROM agent_gates WHERE id=$1",
 	kb_note: "SELECT organization_id,project_id FROM kb_notes WHERE id=$1",
+	comment_thread: "SELECT organization_id,project_id FROM comment_threads WHERE id=$1",
+	reply_draft: "SELECT organization_id,project_id FROM reply_drafts WHERE id=$1",
 	drift_alert:
 		"SELECT p.organization_id,p.id AS project_id FROM drift_alerts d JOIN projects p ON p.id=d.project_id WHERE d.id=$1",
 	member: "SELECT organization_id,id AS owner_user_id FROM users WHERE id=$1",

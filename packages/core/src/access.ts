@@ -226,6 +226,19 @@ export const applicationPermissions = [
 		group: "多 Agent 平台",
 		label: "维护知识库约定层 Schema 版本",
 	},
+	{ key: "agent_platform.browser.manage", kind: "action", group: "多 Agent 平台", label: "配置本地浏览器采样通道" },
+	{
+		key: "agent_platform.comments.manage",
+		kind: "action",
+		group: "多 Agent 平台",
+		label: "管理评论来源、批准回复与登记回执",
+	},
+	{
+		key: "agent_platform.verify.manage",
+		kind: "action",
+		group: "多 Agent 平台",
+		label: "配置与触发发布后自动复测验证",
+	},
 	{
 		key: "rbac.manage",
 		kind: "action",
@@ -277,6 +290,7 @@ export const legacyRolePermissionPresets = {
 				"agent_platform.gates.decide",
 				"agent_platform.vault.approve",
 				"agent_platform.vault.schema",
+				"agent_platform.comments.manage",
 				"rbac.manage",
 			].includes(permission),
 	),
@@ -316,6 +330,9 @@ export const actionParentPages: Record<string, string> = {
 	"agent_platform.vault.manage": "page.agent_platform",
 	"agent_platform.vault.approve": "page.agent_platform",
 	"agent_platform.vault.schema": "page.agent_platform",
+	"agent_platform.browser.manage": "page.agent_platform",
+	"agent_platform.comments.manage": "page.agent_platform",
+	"agent_platform.verify.manage": "page.agent_platform",
 	"rbac.manage": "page.rbac",
 	"organization.manage": "page.organizations",
 };

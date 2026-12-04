@@ -2172,3 +2172,223 @@ export const kbLinks = pgTable(
 	},
 	(t) => [uniqueIndex("kb_links_pk_idx").on(t.sourceNoteId, t.targetSlug)],
 );
+
+export type BrowserCaptureFailureCode =
+	| "captcha_required"
+	| "login_required"
+	| "ui_changed"
+	| "blocked"
+	| "render_timeout"
+	| "rate_limited";
+
+export const browserCaptureProfiles = pgTable("browser_capture_profiles", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	name: text("name").notNull(),
+	browserType: text("browser_type").$type<"chrome_cdp" | "webbridge" | "playwright_local">().notNull(),
+	cdpUrl: text("cdp_url").notNull().default("http://127.0.0.1:9222"),
+	accountCategory: text("account_category").$type<"anonymous" | "logged_in_user">().notNull().default("anonymous"),
+	rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(6),
+	dailyCap: integer("daily_cap").notNull().default(200),
+	enabled: boolean("enabled").notNull().default(true),
+	runtimeStatus: text("runtime_status")
+		.$type<"unknown" | "ready" | "degraded" | "offline">()
+		.notNull()
+		.default("unknown"),
+	diagnostics: jsonb("diagnostics").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});
+
+export const browserCaptures = pgTable("browser_captures", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	profileId: text("profile_id").references(() => browserCaptureProfiles.id),
+	taskId: text("task_id").references(() => agentTasks.id),
+	runId: text("run_id").references(() => agentTaskRuns.id),
+	agentId: text("agent_id").references(() => agents.id),
+	contractVersion: text("contract_version").notNull().default("geo.browser-capture.v1"),
+	consumerAppEquivalent: boolean("consumer_app_equivalent").notNull().default(false),
+	platform: text("platform").notNull(),
+	queryText: text("query_text").notNull(),
+	region: text("region").notNull().default("CN"),
+	language: text("language").notNull().default("zh-CN"),
+	accountCategory: text("account_category").$type<"anonymous" | "logged_in_user">().notNull().default("anonymous"),
+	browserInfo: jsonb("browser_info").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	status: text("status").$type<"complete" | "failed">().notNull(),
+	failureCode: text("failure_code").$type<BrowserCaptureFailureCode | null>(),
+	answerText: text("answer_text").notNull().default(""),
+	visibleSources: jsonb("visible_sources").$type<Array<Record<string, unknown>>>().notNull().default(sql`'[]'::jsonb`),
+	domSummaryHash: text("dom_summary_hash").notNull(),
+	screenshotSha256: text("screenshot_sha256"),
+	screenshotLocalRef: text("screenshot_local_ref"),
+	dryRun: boolean("dry_run").notNull().default(false),
+	capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const commentSources = pgTable("comment_sources", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	sourceKind: text("source_kind")
+		.$type<"github_issues" | "wechat_official" | "x_replies" | "site_comments">()
+		.notNull(),
+	name: text("name").notNull(),
+	targetRef: text("target_ref").notNull(),
+	enabled: boolean("enabled").notNull().default(true),
+	syncCursor: text("sync_cursor"),
+	lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});
+
+export const commentThreads = pgTable("comment_threads", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	sourceId: text("source_id").references(() => commentSources.id),
+	sourceKind: text("source_kind")
+		.$type<"github_issues" | "wechat_official" | "x_replies" | "site_comments">()
+		.notNull(),
+	externalThreadId: text("external_thread_id").notNull(),
+	articleId: text("article_id").references(() => optimizationArticles.id),
+	title: text("title").notNull().default(""),
+	threadUrl: text("thread_url"),
+	classification: text("classification")
+		.$type<"unclassified" | "question" | "feedback" | "spam" | "sensitive">()
+		.notNull()
+		.default("unclassified"),
+	status: text("status")
+		.$type<"open" | "awaiting_approval" | "approved_to_send" | "replied" | "ignored" | "escalated">()
+		.notNull()
+		.default("open"),
+	messageCount: integer("message_count").notNull().default(0),
+	lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+	createdAt,
+	updatedAt,
+});
+
+export const commentMessages = pgTable("comment_messages", {
+	id: id("id"),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	externalMessageId: text("external_message_id").notNull(),
+	authorHandle: text("author_handle").notNull().default("anonymous"),
+	bodyText: text("body_text").notNull(),
+	messageUrl: text("message_url"),
+	postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
+	ingestedAt: timestamp("ingested_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const replyDrafts = pgTable("reply_drafts", {
+	id: id("id"),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	taskId: text("task_id").references(() => agentTasks.id),
+	runId: text("run_id").references(() => agentTaskRuns.id),
+	agentId: text("agent_id").references(() => agents.id),
+	version: integer("version").notNull(),
+	replyMarkdown: text("reply_markdown").notNull(),
+	citationRefs: jsonb("citation_refs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	escalatedNoBasis: boolean("escalated_no_basis").notNull().default(false),
+	gateId: text("gate_id").references(() => agentGates.id),
+	status: text("status")
+		.$type<"pending_approval" | "approved" | "rejected" | "sent" | "superseded">()
+		.notNull()
+		.default("pending_approval"),
+	approvedBy: text("approved_by").references(() => users.id),
+	approvalNote: text("approval_note"),
+	approvedAt: timestamp("approved_at", { withTimezone: true }),
+	createdAt,
+});
+
+export const replyReceipts = pgTable("reply_receipts", {
+	id: id("id"),
+	draftId: text("draft_id")
+		.notNull()
+		.references(() => replyDrafts.id),
+	threadId: text("thread_id")
+		.notNull()
+		.references(() => commentThreads.id),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	deliveryMode: text("delivery_mode").$type<"manual_human" | "agent_assisted_after_approval">().notNull(),
+	externalReplyUrl: text("external_reply_url"),
+	externalReplyId: text("external_reply_id"),
+	vaultNoteId: text("vault_note_id").references(() => kbNotes.id),
+	actor: jsonb("actor").$type<Record<string, unknown>>().notNull(),
+	note: text("note").notNull().default(""),
+	sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const verificationPolicies = pgTable("verification_policies", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id").references(() => projects.id),
+	autoTriggerOnVerifiedReceipt: boolean("auto_trigger_on_verified_receipt").notNull().default(true),
+	observationWindowHours: integer("observation_window_hours").notNull().default(24),
+	publishAutomationLevel: text("publish_automation_level").$type<"L0" | "L1" | "L2">().notNull().default("L0"),
+	updatedBy: jsonb("updated_by").$type<Record<string, unknown>>().notNull(),
+	updatedAt,
+});
+
+export const publicationVerifications = pgTable("publication_verifications", {
+	id: id("id"),
+	organizationId: text("organization_id")
+		.notNull()
+		.references(() => organizations.id),
+	projectId: text("project_id")
+		.notNull()
+		.references(() => projects.id),
+	publicationOrderId: text("publication_order_id")
+		.notNull()
+		.references(() => publicationOrders.id),
+	publicationReceiptId: text("publication_receipt_id").references(() => publicationReceipts.id),
+	articleId: text("article_id")
+		.notNull()
+		.references(() => optimizationArticles.id),
+	articleVersion: integer("article_version").notNull(),
+	baselineBatchId: text("baseline_batch_id")
+		.notNull()
+		.references(() => experimentBatches.id),
+	retestBatchId: text("retest_batch_id").references(() => experimentBatches.id),
+	urlDomainVerified: boolean("url_domain_verified").notNull().default(false),
+	contentMatchVerified: boolean("content_match_verified").notNull().default(false),
+	status: text("status")
+		.$type<"pending_window" | "retesting" | "limited" | "completed" | "failed">()
+		.notNull()
+		.default("pending_window"),
+	windowEndsAt: timestamp("window_ends_at", { withTimezone: true }).notNull(),
+	comparisonSummary: jsonb("comparison_summary").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+	nonCausalDisclosure: text("non_causal_disclosure").notNull(),
+	triggeredBy: jsonb("triggered_by").$type<Record<string, unknown>>().notNull(),
+	createdAt,
+	updatedAt,
+});
