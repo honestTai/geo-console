@@ -44,14 +44,16 @@ enum AgentStreamEvent {
 
 fn server_origin() -> Url {
     let configured = std::env::var("GEO_DESKTOP_SERVER_ORIGIN")
-        .unwrap_or_else(|_| DEFAULT_SERVER_ORIGIN.to_string());
+        .ok()
+        .or_else(|| option_env!("GEO_DESKTOP_SERVER_ORIGIN").map(ToOwned::to_owned))
+        .unwrap_or_else(|| DEFAULT_SERVER_ORIGIN.to_string());
     let origin =
         Url::parse(configured.trim()).expect("GEO_DESKTOP_SERVER_ORIGIN must be a valid URL");
     let local_http = origin.scheme() == "http"
         && matches!(origin.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
     assert!(
-        origin.scheme() == "https" || (cfg!(debug_assertions) && local_http),
-        "GEO_DESKTOP_SERVER_ORIGIN must use HTTPS"
+        origin.scheme() == "https" || local_http,
+        "GEO_DESKTOP_SERVER_ORIGIN must use HTTPS or loopback HTTP"
     );
     assert!(
         origin.username().is_empty()

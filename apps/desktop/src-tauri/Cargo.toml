@@ -28,3 +28,6 @@ lto = "thin"
 opt-level = "s"
 panic = "unwind"
 strip = "symbols"
+
+[profile.release.build-override]
+strip = "none"
