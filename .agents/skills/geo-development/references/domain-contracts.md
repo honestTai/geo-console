@@ -1,11 +1,13 @@
 # GEO Console Domain Contracts
 
-## 多 Agent 平台契约（P1–P3）
+## 多 Agent 平台契约（P1–P6）
 
-- 隔离边界：`0032-0035` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；`event_inbox`、`missions`、`agent_gates`、`decision_records`、`agent_tasks`、`agent_task_runs`、`agent_task_artifacts` 及 Vault 五表（`kb_schema_versions/kb_notes/kb_note_revisions/kb_note_reviews/kb_links`）带可空 `project_id`，有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
-- 模型、主控与人工门禁：平台不选模型，`declared_model` 与 `reported_usage` 仅为自报记录，未上报保持 `null`。新增 Agent 默认为 `pending`，须人工批准；`orchestrate` 任务仅当前 `master_agent_id` 可领取。Mission 计划、业务门禁与公开知识核准只能由人工执行并写入只追加 `decision_records`；历史表与修订表均由触发器禁止 UPDATE/DELETE。
-- 结构化知识库 Vault（`0035`）：服务端数据库为事实源，本地 `0444` Markdown 目录仅为只读镜像；既有 `customer_knowledge_assets` 无损映射为 Vault 笔记且原表不改不删。`raw` 原始层由触发器 `geo_kb_raw_note_guard` 强制只追加不可改；`wiki` 维护层强制校验 `parent_revision` 防静默覆盖，并由服务端确定性执行三档审批（无来源非索引笔记拒批；低/中风险自动合并且 `usable_for_public=false`；请求 `usable_for_public=true` 或改动已公开笔记一律归为高风险挂起并生成 `public_knowledge` 门禁）；`schema` 约定层仅人工可改。对外文稿/回复草稿只能引用 `usable_for_public=true` 且未过期的生效修订；笔记被修改、撤回或过期后，引用旧修订的 `agent_task_artifacts`（`citations_stale=true`）与 `article_quality`（`stale`）自动失效。
-- 租约、熔断与受控 MCP 网关：任务带 `budget` 熔断上限；`/api/runner/v1/mcp/call` 按 `(run_id, tool_call_id)` 幂等，严格分离主控工具与执行工具（`propose_kb_revision` 仅对 `kb.maintain` 执行任务开放），未登记工具一律 403 并记 `audit_logs`。`@geo/runner` 支持 `acp`、`cli-exec` 与 `builtin`，在 `0700` 隔离目录 + T2 沙箱内运行。
+- 隔离边界：`0032-0036` 仅按 `organization_id` 隔离 Agent、Runner、主控设置与路由规则；其余任务、Mission、门禁、Vault、浏览器采样、读者评论与自动复测表均带 `project_id`（有值时同时受 `principal.projects` 与 `geo_guard_project_row` 封档/删除只读保护约束）。未结束客户 `agent_tasks` 阻止客户封档/删除（409）。
+- 模型、主控与人工门禁：平台不选模型，`declared_model` 与 `reported_usage` 仅为自报记录，未上报保持 `null`。新增 Agent 须人工批准；`orchestrate` 仅 `master_agent_id` 可领取。Mission 计划、业务门禁、公开知识核准与对外评论回复只能由人工裁决放行并记 `decision_records`。
+- 结构化知识库 Vault（`0035`）：服务端数据库为事实源，本地 `0444` Markdown 为只读镜像；`raw` 层只追加不可改，`wiki` 层校验 `parent_revision` 并执行服务端三档审批（对外公开事实必须人工核准才置 `usable_for_public=true`）；笔记更新/撤回/过期后，引用旧修订的 `agent_task_artifacts`、`reply_drafts` 与 `article_quality` 均失效。
+- 独立浏览器采样（`0036`，`geo.browser-capture.v1`）：`consumer_app_equivalent=false` 且 `comparableToApiBatches=false`，与 `query_captures/experiment_batches/metric_snapshots` 严格物理与计算隔离。仅允许 `127.0.0.1/localhost` 回环 CDP、禁止传入任何 Cookie/密码/Token 键、遇验证码必须如实报 `captcha_required` 停机，支持 `dryRun` 预检并执行平台日上限，原始 `browser_captures` 不可改删。
+- 读者评论与自动复测闭环（`0036`）：评论源禁存凭据；`comment_messages` 与 `reply_receipts` 只追加；`sensitive` 评论自动转人工门禁并禁止自动草稿；回复草稿强制校验公开有效知识/证据引用与禁因果承诺，须经人工批准（联动 `agent_gates`）后才允许 `record_reply_receipt` 并自动向 `kb_notes` 沉淀 `answered_question`。`publications.ts` 在 `status='verified'` 时发出 `publication.verified` 事件；自动复测强制校验回执 URL 属于客户 `projects.domain`，调用 `createBatch(kind='retest')` 逐字段复用基线 `config` 并汇总 `measurement_drift_observations` 非因果配对区间。
+- 租约、熔断与受控 MCP 网关：`/api/runner/v1/mcp/call` 按 `(run_id, tool_call_id)` 幂等，工具按任务 `capability`（`orchestrate` / `kb.maintain` / `capture.browser` / `reply.comment` / `verify.*`）最小权限注入，未登记或越权调用一律 403 并记 `audit_logs`。
 
 ## 内容运营契约
 

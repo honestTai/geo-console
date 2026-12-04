@@ -1,7 +1,7 @@
 # 多 Agent 协作平台设计提案
 
-> 状态：**P1（P1a–P1e）、P2（P2a–P2e）与 P3（结构化知识库 Vault P3a–P3e）已在分支 `feat/multi-agent-platform` 实现；P4–P6 仍为待实施阶段**。已实现行为以代码、`0032-0035` 迁移与 `docs/architecture.md` 为准。
-> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1；2026-12-04 完成 P2 与 P3，并确定 P4–P6 采用类 `douyin-video-mcp` 的 MCP 工具配置 + 轻量化可视面板模式）
+> 状态：**P0–P6（全部分期：核心编排、ACP/T2 隔离与受控网关、结构化知识库 Vault、独立浏览器采样、读者评论闭环与发布后自动复测验证）已在分支 `feat/multi-agent-platform` 全部实现**。已实现行为以代码、`0032-0036` 迁移与 `docs/architecture.md` 为准。
+> 记录日期：2026-11-05（同日修订：Agent 无关化、主控 Agent 可配置、Obsidian 式知识库；2026-12-03 完成 P1；2026-12-04 完成 P2–P6 全量闭环）
 > 调研代码基准：`18fbacc`（`main`）
 
 ## 1. 蓝图
@@ -520,9 +520,9 @@ flowchart LR
 | P1（已完成） | Agent 注册表、事件中枢、路由规则、任务/Run 模型；沿用现有桌面租约机制做首个 Runner（自研最小 Agent） | 一个事件能经规则路由到一个本地 Agent 并回写；去重、租约恢复、审计测试通过 | ACP、浏览器采样、知识库 vault |
 | P2（已完成） | ACP 客户端 + T2 隔离 + 工具网关（MCP）+ 总控 Mission 计划确认与业务门禁 | ACP 子进程只能经 stdio MCP 桥接与本地回环代理访问受控网关；越权与超限熔断测试通过；主控 Agent 可配置且无批准/写特权 | 浏览器采样入指标 |
 | P3（已完成） | 知识库 vault：笔记/修订/链接、三档审批、本地镜像（只读）、全文检索 | Agent 能提出修订；低中风险自动合并，高风险必须人批准；过期与撤回使旧产出标记失效 | 向量检索、写回本地编辑（先只读） |
-| P4 | 浏览器采样证据契约 + MCP 驱动本地浏览器配置/采集 + 轻量可视面板 | 新口径独立展示，不混入旧基线；Agent 可经 MCP 配置本机浏览器连接态并做 `dry_run` 预检；失败分类与证据留存测试通过 | 绕过验证码或风控；上传登录 Cookie |
-| P5 | 评论回复闭环（MCP 源配置 + 人工门禁批准）+ 已回答问题沉淀 + 轻量可视面板 | 一条评论能走到“草稿带引用 → 人批准 → 回执 → 沉淀笔记” | 无人批准的自动发送 |
-| P6 | 自动验证闭环（MCP 触发/状态查询 + 轻量可视对比面板） | 发布回执触发定向复测并生成配对对比 | 宣称因果 |
+| P4（已完成） | 浏览器采样证据契约 + MCP 驱动本地浏览器配置/采集 + 轻量可视面板 | 新口径 `geo.browser-capture.v1` 独立展示，不混入旧基线；Agent 可经 MCP 配置本机浏览器回环连接态并做 `dry_run` 预检；验证码诚实停机与证据不可变测试通过 | 绕过验证码或风控；上传登录 Cookie |
+| P5（已完成） | 评论回复闭环（MCP 源配置 + 人工门禁批准）+ 已回答问题沉淀 + 轻量可视面板 | 一条评论完整走通“敏感升级 / 草稿强引用与禁因果校验 → 人批准 → 回执 → 自动沉淀 `answered_question` Vault 笔记” | 无人批准的自动发送 |
+| P6（已完成） | 自动验证闭环（MCP 触发/状态查询 + 轻量可视对比面板） | 发布回执人工复核发 `publication.verified` 事件，校验客户官网域名后复用原基线完整 `config` 复测并输出非因果配对区间 | 宣称因果 |
 
 ### 18.1 P1 实施切片
 
@@ -565,6 +565,17 @@ P2 **不包含**：浏览器采样及入正式指标、Obsidian 知识库 Vault�
 | P3e 文档与防飘逸同步（已完成） | 更新本文（含 P4–P6 参考 `douyin-video-mcp` 的 MCP 配置 + 轻量可视面板约定）、架构/运维/部署/能力矩阵与三套项目 skills | `corepack pnpm check-drift -- --major --base 3b7b28c` 与全量仓库验证通过 |
 
 P3 **不包含**：向量检索、本地镜像双向写回（本地保持只读缓存）、浏览器采样（P4）、评论闭环（P5）、自动复测（P6）。
+
+### 18.4 P4–P6 实施切片
+
+改动前 Git 基准：`a610e7d`（P3e 提交）。采用类 `douyin-video-mcp` 的交互形态：渠道参数、本机运行态探针、`dryRun` 预检与受控执行通过按能力最小权限绑定的 MCP 工具完成，Web 总控台聚焦轻量化可视看板与人工门禁放行。
+
+| 切片 | 内容 | 验收 |
+| --- | --- | --- |
+| P4 独立浏览器采样（已完成） | migration `0036_multi_agent_p4_p6.sql`（`browser_capture_profiles/browser_captures`，独立口径 `geo.browser-capture.v1`、`consumer_app_equivalent=false`、只追加不可变触发器）、`packages/core/src/browser-capture.ts`、`apps/runner/src/browser-probe.ts`（仅探测本机回环 `/json/version`）、`capture.browser` 专属 MCP 工具（`browser_capture_status/configure_browser_capture/refresh_browser_runtime/submit_browser_capture`） | 拦截外网 CDP 与任何 Cookie/Token 键（400）、`dryRun` 不扣配额、遇验证码如实记 `captcha_required`、日配额超限 429、正式 `query_captures` 零污染且原始证据不可改删 |
+| P5 读者评论闭环（已完成） | `comment_sources/comment_threads/comment_messages/reply_drafts/reply_receipts`、`packages/core/src/comment-workflow.ts`、`reply.comment` 专属 MCP 工具（`comment_sources_status/configure_comment_source/ingest_comment_message/submit_reply_draft/record_reply_receipt`）与 `decidePlatformGate` 联动 | 评论源禁传凭据、敏感评论自动建门禁并禁自动草稿（409）、草稿强校验公开有效知识/证据引用与禁因果承诺、未经人工批准登记回执返回 409、回执写入自动向 `kb_notes` 沉淀 `answered_question` |
+| P6 自动复测验证（已完成） | `verification_policies/publication_verifications`、`packages/core/src/auto-verification.ts`、`publications.ts` 在 `verified` 时发 `publication.verified` 事件、`verify.*` 专属 MCP 工具（`verification_status/configure_verification_policy/trigger_publication_verification`） | 非客户官网域名回执被拒（409）、调用 `createBatch(..., { kind: "retest", compareToBatchId })` 逐字段复用基线 `config_hash`、自动同步 `measurement_drift_observations` 配对区间并强披露非因果声明 |
+| 轻量可视面板与防飘逸（已完成） | `apps/web/src/components/AgentPlatformExtensions.tsx` 接入 `AgentPlatform.tsx`（`浏览器采样 / 读者评论闭环 / 自动复测验证` 三页签），同步全部架构/运维/部署/能力矩阵与项目 skills | Web 组件测试（32 项）与 Vite 构建、Worker 全链路单测、`check-drift --major` 及全量门禁通过 |
 
 ## 19. 实现时的影响面（防飘逸）
 

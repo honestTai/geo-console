@@ -1,6 +1,6 @@
 # GEO Console Runtime Runbook
 
-多 Agent 平台、知识库 Vault 与 Runner 排障（P1–P3）：检查 `agents.status`（`pending` 须人工批准；`orchestrate` 仅 `master_agent_id` 可领）、`missions.status`（`awaiting_confirmation` 须人工确认）、`agent_gates.status` 与 `kb_notes.pending_revision_id`（高风险对外知识须由具备 `agent_platform.gates.decide` 或 `agent_platform.vault.approve` 的人工核准才置 `usable_for_public=true`）。提交 Vault 修订报 409 区分 `kb_parent_revision_conflict`（需重读最新 `current_revision`）、`kb_raw_note_immutable`（`raw` 原始层禁止改删）或已过期有效期；文稿/回复草稿标 `citations_stale=true` 或文章质检标 `stale` 表示所引用的 Vault 修订已被更新、撤回或过期，应基于最新有效知识重新生成或质检，禁止手改历史修订表。本地 Obsidian 镜像由 `syncVaultMirror` 以 `0444` 只读生成，本地直接编辑不回写服务端。任务因 `*_budget_exceeded` 失败属熔断触发；掉线租约由清扫收敛。备份覆盖 `0032–0035` 全部新表；新增权限不自动补授既有机构。
+多 Agent 平台、知识库 Vault、浏览器采样与评论/复测排障（P1–P6）：检查 `agents.status`（`pending` 须人工批准；`orchestrate` 仅 `master_agent_id` 可领）、`missions.status`（`awaiting_confirmation` 须人工确认）、`agent_gates.status`、`kb_notes.pending_revision_id` 与 `reply_drafts.status`（对外公开知识与评论回复须由具备对应门禁权限的人工核准）。Vault 修订或评论回复报 409 区分父版本冲突、`raw`/不可变表写入、引用失效或回执未获人工批准；严禁手改历史修订、原始评论或采样表。P4 浏览器采样报 400 多为非本机回环 CDP 地址或夹带敏感凭据键，报 429 为达到该平台 `daily_cap`，记录 `captcha_required` 属合规停机（严禁尝试破解或绕过验证码）。P6 自动复测报 409 检查工单是否已 `verified` 且回执 URL 是否在客户 `projects.domain` 下；复测状态 `limited` 表示共同有效问题配对不足，属正常边界披露。本地 Obsidian 镜像为 `0444` 只读缓存；任务因 `*_budget_exceeded` 失败属熔断触发；掉线租约由清扫收敛。备份覆盖 `0032–0036` 全部新表；新增权限不自动补授既有机构。
 
 源码 Docker 快启使用独立 `zzgeo-quickstart` 项目，配置/随机密钥在 `.quickstart/`，数据和证据保存在 Docker volumes；停止不删除卷，缺失密钥必须恢复。见 `docs/docker-quickstart.md`。官网模拟 Demo 不调用业务服务，其状态不能用于判断生产 Worker 是否在线。
 

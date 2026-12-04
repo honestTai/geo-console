@@ -1,6 +1,6 @@
 # 云端 GEO 能力矩阵
 
-多 Agent 协作总控、受控网关与结构化知识库 Vault（P1–P3）：机构级“Agent 总控台”提供 Agent 准入与业务门禁审批、不可变人工裁决记录、总控 Mission 指令与计划人工确认、Obsidian 式三层知识库 Vault（`raw` 只追加原始层、`wiki` 维护层、`schema` 人工约定层；支持双链图谱、中英文 PostgreSQL GIN 全文检索、服务端三档风险裁定、一键版本回滚，以及笔记修改/撤回/过期使下游文稿与质检自动标记引用失效）、本地 Runner 令牌及运行隔离详情。`@geo/runner` 支持标准 ACP stdio 客户端、`cli-exec`、内置 CLI、T2 隔离沙箱及本地 `0444` 只读 Obsidian Markdown 镜像同步。主控仅可规划/委派/读取/申请门禁，执行 Agent 按能力提交草案或 `propose_kb_revision`（对外公开事实必须人工批准后才可置 `usableForPublic=true`），自报模型与自报用量保持未验证披露。浏览器采样、评论回复闭环与发布后自动复测属后续 P4–P6，见 `docs/multi-agent-platform-design.md`。
+多 Agent 协作总控、受控网关、结构化知识库 Vault 与浏览器采样/评论/自动验证闭环（P1–P6）：机构级“Agent 总控台”提供 Agent 准入与业务门禁审批、不可变人工裁决记录、总控 Mission 指令与计划人工确认、Obsidian 式三层知识库 Vault（`raw` 只追加原始层、`wiki` 维护层、`schema` 人工约定层；支持双链图谱、中英文 GIN 全文检索、三档风险裁定、一键回滚及引用失效联动）、独立口径浏览器采样看板（`geo.browser-capture.v1`，由 `capture.browser` Agent 经 MCP 配置本机回环浏览器、上报运行健康度并提交证据，遇验证码如实停机，绝不混入正式 API 指标）、读者评论闭环看板（`reply.comment` Agent 经 MCP 配置评论源并起草附带已批公开知识引用的草稿，敏感评论转人工，人工门禁批准并登记回执后自动向 Vault 沉淀 `answered_question`）及发布后自动复测验证看板（发布回执人工复核触发 `publication.verified` 事件，校验客户官网域名后严格复用基线完整 `config` 发起 `retest` 并展示非因果配对区间）。`@geo/runner` 支持标准 ACP stdio、`cli-exec`、内置 CLI、T2 沙箱、本机回环 CDP 探针及 `0444` 只读 Obsidian 镜像同步。详见 `docs/multi-agent-platform-design.md`。
 
 官网支持 20 菜单的模拟 Demo，具备内存新增、编辑、删除、筛选、状态与 JSON 导出。监测/Agent/审计/质检仅模拟状态，不代表真实执行；正式体验账号仍私下申请。平台 logo、HRouter 明确外链与 GitHub 入口齐备。Docker 一键自构建包含完整服务，首次生成随机密钥，不使用预设密码。
 
@@ -50,7 +50,7 @@
 | 桌面客户端 | 面向全部用户的 Tauri 2 客户端、内置 Web 构建与本地 pi-agent-core、Tauri Channel 模型流、浏览器同步调试、应用内检查更新、签名更新包 | 不保存 HRouter Key/数据库/证据文件；桌面专用请求同时校验客户端头与 User-Agent；更新私钥不进仓库 |
 | 运行日志 | 独立 Log Service、结构化批量采集、Trace ID、租户筛选、分页、CSV、自动刷新、90 天默认保留和手动清理 | 双重脱敏；不可保存回答/网页/raw；清理不触碰业务审计或证据 |
 | 部署 | 根路径官网、`/app/` 同步工作台、Tauri 桌面客户端、API、Log Service、Capture/Semantic/Agent/Report Worker、PostgreSQL、S3兼容存储、Caddy | PGlite 仅开发测试；日志服务只在内网 3020 |
-| 多 Agent 协作总控台（P1） | 机构级 CLI Agent 注册与人工批准门禁、主控 Agent 指定、本地 Runner 令牌（SHA-256 存储与撤销）、只追加版本化路由规则、事件收件箱去重与同对象任务合并、Runner 长轮询接单/续租/超时终止进程、内置最小自研 CLI Agent 与本机回环只读占位 MCP 代理 | 平台不选模型，自报模型与自报用量为未验证披露（未上报保持 `null`）；主控无门禁代批权；未登记 MCP 工具默认拒绝；P1 不含外部 ACP 客户端、知识库 Vault、浏览器采样与自动对外发送 |
+| 多 Agent 协作总控台（P1–P6） | 机构级 CLI Agent 注册与批准门禁、主控 Mission 计划确认、本地 Runner（ACP / `cli-exec` / 内置 CLI + T2 隔离 + `0444` 只读 Vault 镜像 + 本机回环 CDP 探针）、受控 MCP 工具网关、三层知识库 Vault、独立浏览器采样（`geo.browser-capture.v1`）、读者评论人工审批与问答沉淀、发布回执复核后同配置自动复测对比 | 平台不选模型，自报模型/用量保持未验证披露；主控禁写与禁代批；浏览器采样不存 Cookie/密码、禁绕过验证码且永不混入正式 API 指标；评论回复必须人工批准后外发；自动复测强制校验客户官网域名并声明非因果 |
 
 借鉴 Elmo、Ansvisor、open-geo、GEO Optimizer 和 Semrush 的有价值工作流，但没有携带它们的营销站、计费、白标、海外 Provider 或额外基础设施。
 
