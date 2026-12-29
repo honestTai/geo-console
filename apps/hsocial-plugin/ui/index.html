@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<title>GEO 证据工作台 · ZZ Geo</title>
+	<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+	<div id="app" class="app-shell">
+		<header class="topbar">
+			<div class="topbar-inner">
+				<div class="nav-row">
+					<div class="nav-left">
+						<div class="brand">
+							<img class="brand-logo" src="./icon.png" width="28" height="28" alt="GEO 证据工作台" />
+							<span id="brand-title">GEO 证据工作台</span>
+						</div>
+						<span class="brand-divider" aria-hidden="true"></span>
+						<nav class="header-tabs" role="tablist" aria-label="GEO 工作台视图">
+							<button type="button" class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+								<span data-i18n="tab_overview">总览看板</span>
+							</button>
+							<button type="button" class="tab-btn" data-tab="batches" role="tab" aria-selected="false">
+								<span data-i18n="tab_batches">批次与趋势</span>
+							</button>
+							<button type="button" class="tab-btn" data-tab="evidence" role="tab" aria-selected="false">
+								<span data-i18n="tab_evidence">证据中心</span>
+							</button>
+							<button type="button" class="tab-btn" data-tab="audit" role="tab" aria-selected="false">
+								<span data-i18n="tab_audit">官网与整改</span>
+							</button>
+							<button type="button" class="tab-btn" data-tab="approvals" role="tab" aria-selected="false">
+								<span data-i18n="tab_approvals">审批与报告</span>
+								<span id="approvals-tab-badge" class="badge-num tabular hidden">0</span>
+							</button>
+						</nav>
+					</div>
+
+					<div class="header-actions">
+						<button type="button" id="btn-agent-new-project" class="btn btn-fox">
+							<span data-i18n="btn_new_project">AI 建档实测</span>
+						</button>
+						<button type="button" id="btn-agent-sample" class="btn btn-ghost">
+							<span data-i18n="btn_run_sample">发起采样</span>
+						</button>
+						<button type="button" id="btn-agent-audit" class="btn btn-ghost">
+							<span data-i18n="btn_site_audit">官网体检</span>
+						</button>
+						<button type="button" id="btn-refresh" class="btn btn-icon" title="刷新数据" aria-label="刷新数据">
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+						</button>
+					</div>
+				</div>
+
+				<div class="scope-row">
+					<div class="scope-left">
+						<label class="select-wrap" aria-label="切换客户">
+							<span class="select-prefix" data-i18n="label_project">客户</span>
+							<select id="project-select" class="select-input"></select>
+						</label>
+						<label class="select-wrap" aria-label="切换批次">
+							<span class="select-prefix" data-i18n="label_batch">批次</span>
+							<select id="batch-select" class="select-input"></select>
+						</label>
+						<div id="platform-scope-bar" class="scope-pills" role="group" aria-label="AI 平台视角"></div>
+					</div>
+					<div class="scope-right">
+						<span id="mode-pill" class="mode-pill">本地零 Key · SQLite</span>
+					</div>
+				</div>
+			</div>
+		</header>
+
+		<main id="main-content" class="main-content"></main>
+	</div>
+
+	<div id="confirm-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+		<div class="modal-card">
+			<h3 id="confirm-title" class="modal-title"></h3>
+			<p id="confirm-desc" class="modal-desc"></p>
+			<div id="confirm-meta" class="modal-meta"></div>
+			<label id="confirm-note-wrap" class="modal-field">
+				<span data-i18n="label_note">审批备注（可选）</span>
+				<textarea id="confirm-note" rows="2" placeholder="可填写审批依据或驳回修改意见…"></textarea>
+			</label>
+			<div class="modal-actions">
+				<button type="button" id="confirm-cancel" class="btn btn-ghost">取消</button>
+				<button type="button" id="confirm-ok" class="btn btn-primary">确认</button>
+			</div>
+		</div>
+	</div>
+
+	<script type="module" src="./app.js"></script>
+</body>
+</html>

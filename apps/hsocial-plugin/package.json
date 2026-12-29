@@ -1,0 +1,24 @@
+{
+	"name": "@geo/hsocial-plugin",
+	"version": "1.0.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"type": "module",
+	"scripts": {
+		"build": "tsc --noEmit && node scripts/pack.mjs",
+		"pack:plugin": "node scripts/pack.mjs",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --testTimeout=15000"
+	},
+	"dependencies": {
+		"@geo/evidence": "workspace:*",
+		"@geo/metrics": "workspace:*",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.2.0",
+		"tsx": "^4.23.12",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.10"
+	}
+}

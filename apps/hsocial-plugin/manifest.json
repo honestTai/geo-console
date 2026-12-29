@@ -1,0 +1,80 @@
+{
+	"$schema": "https://hsocial.app/schemas/workspace-plugin-manifest.v1.schema.json",
+	"id": "zz-geo",
+	"kind": "workspace-app",
+	"protocolVersion": "1",
+	"name": "GEO 证据工作台",
+	"enName": "ZZ Geo",
+	"version": "1.0.0",
+	"minHostVersion": "0.7.8",
+	"author": "honestTai",
+	"enAuthor": "honestTai",
+	"description": "零 API Key 开源 GEO 证据工作台：9 大 AI 网页平台采样租约、不可变证据账本、确定性 V2 指标、官网体检与人工审批看板。",
+	"enDescription": "Zero-key GEO evidence workbench with 9 AI web platform capture leases, immutable evidence ledger, deterministic V2 metrics, site audit, and human approval.",
+	"enabled": true,
+	"sidebar": {
+		"label": "GEO",
+		"enLabel": "GEO",
+		"icon": "globe",
+		"order": 20,
+		"badgeKey": "pending_approvals"
+	},
+	"ui": {
+		"entry": "ui/index.html",
+		"themeTokens": true,
+		"retention": "keep-alive"
+	},
+	"provides": {
+		"mcp": {
+			"id": "zz-geo",
+			"entry": "mcp/server.mjs",
+			"transport": "stdio"
+		},
+		"skillsDir": "skills",
+		"service": {
+			"entry": "service.mjs",
+			"idleTimeoutSec": 600
+		}
+	},
+	"schedules": [
+		{
+			"id": "sch_zzgeo_weekly_retest",
+			"name": "GEO 周期同配置复测",
+			"description": "按最近基线冻结配置发起浏览器复测采样，重算 V2 指标与漂移变化并提交待审批摘要。",
+			"defaultEnabled": false,
+			"preferredHost": "linux_or_local",
+			"permission": "confirm_writes",
+			"trigger": {
+				"kind": "cron",
+				"expr": "0 10 * * 1",
+				"timezone": "Asia/Shanghai"
+			},
+			"executor": {
+				"kind": "agent_session",
+				"prompt": "使用 zz-geo 技能检查活跃客户的最近基线，如需复测请按冻结配置创建 retest 批次，通过浏览器依次完成采样与语义判定，并提交诊断草稿至审批中心（绝不自批，遇验证码如实上报）。",
+				"mcpServerIds": ["zz-geo"],
+				"sessionPolicy": "isolated"
+			}
+		},
+		{
+			"id": "sch_zzgeo_site_audit",
+			"name": "GEO 官网可抓取性巡检",
+			"description": "定期检查客户官网 llms.txt、语义结构与关键页面状态变化，生成只读体检报告摘要。",
+			"defaultEnabled": false,
+			"preferredHost": "linux_or_local",
+			"permission": "readonly",
+			"trigger": {
+				"kind": "cron",
+				"expr": "0 9 * * 3",
+				"timezone": "Asia/Shanghai"
+			},
+			"executor": {
+				"kind": "agent_session",
+				"prompt": "使用 zz-geo 技能以只读模式检查活跃客户官网的 llms.txt、核心文档与对比页的可抓取性变化，总结新增技术告警输出至 exports/。",
+				"mcpServerIds": ["zz-geo"],
+				"sessionPolicy": "isolated"
+			}
+		}
+	],
+	"permissions": ["service.spawn", "schedules.manage", "agents.launch", "storage.private"]
+}
