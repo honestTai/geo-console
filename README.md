@@ -23,6 +23,8 @@
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-honesttai-geo-console-b968c78f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-honesttai-geo-console-b968c78f)
+
 > Formal browser-agent sampling (`agent_browser`, 9 AI web platforms) and optional cloud web-search API sampling (`llm_search_api`, 5 providers) use strictly separated frozen contracts and **never mix into the same metric baseline**; neither is equivalent to personalized mobile consumer-app answers. Matched retests support paired comparison, **not causal proof**. No guarantee of inclusion or ranking is made.
 
 ## ❤️ Sponsor, Companion Workbench & Public Benchmark Case

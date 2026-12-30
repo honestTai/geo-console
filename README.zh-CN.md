@@ -23,6 +23,8 @@
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-honesttai-geo-console-b968c78f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-honesttai-geo-console-b968c78f)
+
 > 浏览器网页端正式采样（`agent_browser`，9 大 AI 网页平台）与云端联网 API 采样（`llm_search_api`，5 大可选供应商）采用独立冻结契约，**严格互斥隔离、永不混比**，且均不等同于消费端 App 个性化回答。同配置复测用于配对比较，**不单独证明因果效果**，不保证收录或排名。
 
 ## ❤️ 配套工作台、赞助商与公开实测标的
