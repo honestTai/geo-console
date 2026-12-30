@@ -1,6 +1,7 @@
 import {
 	IconCheck,
 	IconCopy,
+	IconExternalLink,
 	IconPlugConnected,
 	IconRefresh,
 	IconSettings,
@@ -287,13 +288,48 @@ export function McpConnect({
 				description="高风险业务门禁、对外评论与报告叙述审批权仍保留在 Dashboard「审批中心」，MCP 刻意不暴露自批工具。"
 			/>
 
+			<Card size="small" className="mcp-hsocial-card">
+				<div className="mcp-hsocial-row">
+					<div className="mcp-hsocial-copy">
+						<div className="mcp-hsocial-title">
+							<strong>hsocial 桌面工作台（免手改 JSON）</strong>
+							<Tag color="blue">推荐</Tag>
+						</div>
+						<Typography.Text type="secondary">
+							同作者开源的跨端 Agent 协作工作台已内置 ZZ Geo 应用，一键自动挂载本地
+							MCP、驱动隔离浏览器实测，并支持每周定时复测与手机端协作。
+						</Typography.Text>
+					</div>
+					<Space wrap className="mcp-hsocial-actions">
+						<AntdButton
+							type="primary"
+							size="small"
+							href="https://hsocial.app/download?s=geo_app"
+							target="_blank"
+							rel="noopener noreferrer"
+							icon={<IconExternalLink size={14} />}
+						>
+							下载 hsocial
+						</AntdButton>
+						<AntdButton
+							size="small"
+							href="https://github.com/honestTai/hsocial"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							GitHub 源码
+						</AntdButton>
+					</Space>
+				</div>
+			</Card>
+
 			<SectionTitle
 				title={
 					<>
 						<IconPlugConnected size={16} /> 客户端配置（一键接入）
 					</>
 				}
-				description="支持 Cursor、Antigravity、Claude Code、Codex 及任意兼容 MCP 2025-03-26 的本地客户端。"
+				description="支持 hsocial、Cursor、Antigravity、Claude Code、Codex 及任意兼容 MCP 2025-03-26 的本地客户端。"
 				extra={
 					<Segmented
 						size="small"

@@ -1,7 +1,36 @@
-.mcp-connect-page .mcp-code-card {
+.mcp-connect-page .mcp-code-card,
+.mcp-connect-page .mcp-hsocial-card {
 	border-radius: var(--radius);
 	border-color: var(--line);
 	background: var(--surface);
+}
+
+.mcp-connect-page .mcp-hsocial-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.mcp-connect-page .mcp-hsocial-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 240px;
+	flex: 1 1 360px;
+}
+
+.mcp-connect-page .mcp-hsocial-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	color: var(--ink);
+}
+
+.mcp-connect-page .mcp-hsocial-actions {
+	flex-shrink: 0;
 }
 
 .mcp-connect-page .mcp-code-head {

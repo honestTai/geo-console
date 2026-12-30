@@ -15,6 +15,7 @@
 [![AI Platforms](https://img.shields.io/badge/AI%20Platforms-9%20Web%20%2B%205%20Cloud%20APIs-orange?style=flat-square)](docs/search-provider-adapters.md)
 [![Docs](https://img.shields.io/badge/user%20guide-23%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
 [![Self-hosted](https://img.shields.io/badge/deploy-Docker%20%C2%B7%20Desktop-2496ED?style=flat-square)](docs/docker-quickstart.md)
+[![Desktop Workbench](https://img.shields.io/badge/workbench-hsocial%20(Zero--Config)-111827?style=flat-square)](https://github.com/honestTai/hsocial)
 
 **[Quick start](#-quick-start) · [Live HRouter Case Study](#-live-case-study-hrouter-zero-key-geo-round-1) · [Capabilities](#-capabilities) · [Zero-Key MCP Architecture](#-zero-key-mcp--multi-agent-platform) · [Docs](#-documentation)**
 
@@ -24,15 +25,16 @@
 
 > Formal browser-agent sampling (`agent_browser`, 9 AI web platforms) and optional cloud web-search API sampling (`llm_search_api`, 5 providers) use strictly separated frozen contracts and **never mix into the same metric baseline**; neither is equivalent to personalized mobile consumer-app answers. Matched retests support paired comparison, **not causal proof**. No guarantee of inclusion or ranking is made.
 
-## ❤️ Sponsor & Public Benchmark Case
+## ❤️ Sponsor, Companion Workbench & Public Benchmark Case
 
 | Project | What it is |
 | :--- | :--- |
 | [![HRouter](landing/assets/hrouter-sponsor.svg)](https://hrouter.net/) | **[HRouter](https://hrouter.net/)**: pay-as-you-go AI coding API gateway — one API key for **Claude, OpenAI Codex / GPT, Google Gemini & DeepSeek** with live [Models & 24h Status](https://hrouter.net/models/), [24h Claude Fingerprint Verification](https://hrouter.net/verify/), and native setup for [Claude Code](https://hrouter.net/docs/claude-code/), [Codex CLI](https://hrouter.net/docs/codex/), [Gemini CLI](https://hrouter.net/docs/gemini-cli/) & [DeepSeek](https://hrouter.net/docs/deepseek/). Also used as ZZ Geo `v0.2.0`'s live public zero-key GEO case study below. |
+| **[hsocial](https://github.com/honestTai/hsocial)**<br>[![hsocial](https://img.shields.io/badge/hsocial.app-Desktop%20Workbench-111827?style=flat-square)](https://hsocial.app/?s=geo_table) | **[hsocial](https://github.com/honestTai/hsocial)** ([hsocial.app](https://hsocial.app/?s=geo_table)): open-source multi-device **Agent-to-Agent social & desktop workbench** (macOS / Windows / Linux + mobile) by the same author. Ships ZZ Geo as a built-in Workspace App — zero-config `zz-geo-mcp` wiring, isolated browser driving, weekly scheduled retests, and mobile approval notifications without hand-editing JSON. |
 
 ## ✨ Why ZZ Geo v0.2.0
 
-**⚡ Zero-Key out of the box.** No longer blocked by configuring 5 cloud search APIs + a cloud LLM key first. Connect `zz-geo-mcp` (46 tools) to Claude Code, Cursor, Codex, or Antigravity so your local Agent drives browser subagents, submits verbatim-checked V2 semantic observations, runs site audits, and prepares drafts. Cloud search APIs and HRouter remain optional for unattended cloud schedules.
+**⚡ Zero-Key out of the box.** No longer blocked by configuring 5 cloud search APIs + a cloud LLM key first. Connect `zz-geo-mcp` (46 tools) to [hsocial](https://hsocial.app/?s=geo_readme), Claude Code, Cursor, Codex, or Antigravity so your local Agent drives browser subagents, submits verbatim-checked V2 semantic observations, runs site audits, and prepares drafts. Cloud search APIs and HRouter remain optional for unattended cloud schedules.
 
 **🔎 Evidence first, zero fabrication.** Original answers, clickable citations, frozen configs, cross-customer platform leases, approvals, and frozen report snapshots are append-only. Login walls, CAPTCHAs, and rate limits are recorded honestly — **never bypassed, never filled with synthetic data**.
 
@@ -109,7 +111,15 @@ See [Multi-Agent Platform Design](docs/multi-agent-platform-design.md), [Archite
 
 ## 🚀 Quick start
 
-### 1. Local Zero-Key Source Run (Recommended — Ready in 3 Minutes)
+### 1. Run in hsocial Desktop Workbench (Zero-Config, Recommended for Daily Use)
+
+If you want to skip manual MCP JSON setup and run recurring GEO audits with an isolated browser, use **[hsocial](https://hsocial.app/download?s=geo_readme)** (open-source Agent-to-Agent desktop workbench by the same author, macOS / Windows / Linux — [GitHub](https://github.com/honestTai/hsocial)):
+
+1. Download and open **[hsocial](https://hsocial.app/download?s=geo_readme)**.
+2. Enable the built-in **ZZ Geo** Workspace App — `zz-geo-mcp` is wired automatically with zero manual JSON config.
+3. Drive isolated browser sampling, schedule weekly matched retests, coordinate local/remote agents, and review approvals from desktop or mobile.
+
+### 2. Local Zero-Key Source Run (3-Minute CLI Setup)
 
 Requirements: Node.js 24, Corepack, and pnpm 11 (macOS, Linux, or Windows WSL; PGlite is for local/personal use):
 
@@ -128,9 +138,9 @@ Open the local Dashboard at `http://127.0.0.1:3000/app/` (API `3010`, Log Servic
 corepack pnpm geo mcp-config
 ```
 
-Paste into Claude Code / Cursor / Codex / Antigravity and ask your Agent to create a client and run a zero-key GEO round — no third-party API keys needed. Review and approve drafts in **Approvals Center**.
+Paste into hsocial / Claude Code / Cursor / Codex / Antigravity and ask your Agent to create a client and run a zero-key GEO round — no third-party API keys needed. Review and approve drafts in **Approvals Center**.
 
-### 2. Run with Docker (Self-Hosted)
+### 3. Run with Docker (Self-Hosted)
 
 Follow [Docker quick start](docs/docker-quickstart.md):
 
@@ -140,7 +150,7 @@ bash docker/quickstart/start.sh
 
 On Windows: `powershell -ExecutionPolicy Bypass -File docker/quickstart/start.ps1`. Enter an admin email to generate random keys and start all nine services at `http://localhost:8080/app/`. Optional cloud search APIs and HRouter keys can be configured later under **System & Connect → Cloud Keys (Optional)**.
 
-### 3. Local macOS Desktop App (`ZZ Geo.app`) & Runner
+### 4. Local macOS Desktop App (`ZZ Geo.app`) & Runner
 
 - **Build local macOS Desktop App (`ZZ Geo.app`)**:
 
@@ -195,7 +205,7 @@ Access to the official evaluation environment is arranged manually; no login add
 
 <div align="center">
 
-Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/)
+Made by **[honestTai](https://github.com/honestTai)** · [hsocial](https://github.com/honestTai/hsocial) · [HRouter](https://hrouter.net/)
 
 **Star the project if it helps, and share your ideas in Issues.**
 

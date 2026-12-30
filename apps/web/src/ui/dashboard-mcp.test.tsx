@@ -66,9 +66,12 @@ describe("纯 Dashboard 与 MCP 接入前端边界", () => {
 		expect(html).toContain("保存密钥");
 	});
 
-	it("MCP 接入中心展示 39 个工具清单、一键接入配置与 Skill 指引", () => {
+	it("MCP 接入中心展示 39 个工具清单、一键接入配置、hsocial 工作台入口与 Skill 指引", () => {
 		const html = renderToStaticMarkup(<McpConnect />);
 		expect(html).toContain("本地 MCP 接入中心");
+		expect(html).toContain("hsocial 桌面工作台");
+		expect(html).toContain("https://hsocial.app/download?s=geo_app");
+		expect(html).toContain("https://github.com/honestTai/hsocial");
 		expect(html).toContain("zz-geo");
 		expect(html).toContain("geo_create_project");
 		expect(html).toContain("geo_browser_capture");

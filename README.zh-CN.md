@@ -15,6 +15,7 @@
 [![AI Platforms](https://img.shields.io/badge/AI%20%E5%B9%B3%E5%8F%B0-9%20%E7%BD%91%E9%A1%B5%E7%AB%AF%20%2B%205%20%E4%BA%91%E7%AB%AF%20API-orange?style=flat-square)](docs/search-provider-adapters.md)
 [![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-23%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
 [![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E6%9C%AC%E6%9C%BA%E6%A1%8C%E9%9D%A2-2496ED?style=flat-square)](docs/docker-quickstart.md)
+[![桌面工作台](https://img.shields.io/badge/%E6%A1%8C%E9%9D%A2%E5%B7%A5%E4%BD%9C%E5%8F%B0-hsocial%20%E5%85%8D%E9%85%8D%E7%BD%AE-111827?style=flat-square)](https://github.com/honestTai/hsocial)
 
 **[快速开始](#-快速开始) · [HRouter 真实实测案例](#-真实实战案例hrouter-首轮零-key-geo-公开实测) · [核心能力](#-核心能力) · [零 Key MCP 架构](#-纯-mcp-零-key-与多-agent-协作平台) · [开发文档](#-开发文档)**
 
@@ -24,15 +25,16 @@
 
 > 浏览器网页端正式采样（`agent_browser`，9 大 AI 网页平台）与云端联网 API 采样（`llm_search_api`，5 大可选供应商）采用独立冻结契约，**严格互斥隔离、永不混比**，且均不等同于消费端 App 个性化回答。同配置复测用于配对比较，**不单独证明因果效果**，不保证收录或排名。
 
-## ❤️ 赞助商与公开实测标的
+## ❤️ 配套工作台、赞助商与公开实测标的
 
 | 项目 | 简介 |
 | :--- | :--- |
 | [![HRouter](landing/assets/hrouter-sponsor.svg)](https://hrouter.net/) | **[HRouter](https://hrouter.net/)**：面向开发者的 AI 编程模型按量计费网关 —— 一把 API Key 直连 **Claude、OpenAI Codex / GPT、Google Gemini、DeepSeek**，零月费订阅，提供 [模型价格与 24h 实时状态](https://hrouter.net/models/) 与 [24h Claude 指纹验真](https://hrouter.net/verify/)，一键接入 [Claude Code](https://hrouter.net/docs/claude-code/)、[Codex CLI](https://hrouter.net/docs/codex/)、[Gemini CLI](https://hrouter.net/docs/gemini-cli/) 与 [DeepSeek](https://hrouter.net/docs/deepseek/)。同时作为 ZZ Geo `v0.2.0` 的真实公开实测案例。 |
+| **[hsocial](https://github.com/honestTai/hsocial)**<br>[![hsocial](https://img.shields.io/badge/hsocial.app-%E5%BC%80%E6%BA%90%20Agent%20%E5%B7%A5%E4%BD%9C%E5%8F%B0-111827?style=flat-square)](https://hsocial.app/?s=geo_table) | **[hsocial](https://github.com/honestTai/hsocial)**（[hsocial.app](https://hsocial.app/?s=geo_table)）：同作者开源的跨端 **Agent 社交与多设备协作工作台**（macOS / Windows / Linux + 手机端）。内置 ZZ Geo 工作台应用，免手改 JSON 自动挂载 `zz-geo-mcp`、驱动隔离浏览器实测、配置每周定时复测，并支持跨设备多 Agent 协作与手机端收发审批。 |
 
 ## ✨ 为什么用 ZZ Geo v0.2.0
 
-**⚡ 零 Key 开箱即用。** 彻底摆脱“必须先买齐 5 家搜索 API + 云端大模型 Key 才能启动”的门槛：把本地 `zz-geo-mcp`（46 个工具）接入你正在用的 Claude Code / Cursor / Codex / Antigravity，由本地 Agent 驱动浏览器子智能体完成采样、官网体检、V2 语义打分、诊断整改与报告起草；云端搜索 API 与 HRouter 降级为可选高级配置。
+**⚡ 零 Key 开箱即用。** 彻底摆脱“必须先买齐 5 家搜索 API + 云端大模型 Key 才能启动”的门槛：把本地 `zz-geo-mcp`（46 个工具）接入你正在用的 [hsocial](https://hsocial.app/?s=geo_readme) / Claude Code / Cursor / Codex / Antigravity，由本地 Agent 驱动浏览器子智能体完成采样、官网体检、V2 语义打分、诊断整改与报告起草；云端搜索 API 与 HRouter 降级为可选高级配置。
 
 **🔎 证据优先、严禁造假。** 回答原文、206+ 真实引用链接、冻结配置、跨客户平台租约、审批裁决与报告快照全部只追加留档。遇到登录墙、验证码或额度耗尽一律如实记录，**绝不绕过验证码，绝不用合成数据补齐**。
 
@@ -109,7 +111,15 @@ ZZ Geo `v0.2.0` 采用 **「纯 MCP 零 Key 优先 + 浏览器子智能体实测
 
 ## 🚀 快速开始
 
-### 1. 零 Key 本地源码启动（最推荐，3 分钟跑通）
+### 1. 在 hsocial 桌面工作台一键运行（免配置，适合长期跑 GEO）
+
+不想手改 MCP JSON、希望直接跑隔离浏览器采集与每周定时复测，推荐使用同作者开源的跨端 Agent 协作工作台 **[hsocial](https://hsocial.app/download?s=geo_readme)**（支持 macOS / Windows / Linux，源码见 [honestTai/hsocial](https://github.com/honestTai/hsocial)）：
+
+1. 下载并打开 **[hsocial](https://hsocial.app/download?s=geo_readme)**。
+2. 在工作台内一键启用内置 **ZZ Geo** 应用，自动完成 `zz-geo-mcp` 挂载与环境校验，无需手改配置。
+3. 直接调度内置隔离浏览器、每周定时复测任务与多设备 Agent 协作，草稿进入审批中心后可配合手机端及时处理。
+
+### 2. 零 Key 本地源码启动（3 分钟 CLI 跑通）
 
 要求 Node.js 24、Corepack、pnpm 11（推荐 macOS / Linux / Windows WSL；PGlite 仅用于本地开发与个人使用）：
 
@@ -130,7 +140,7 @@ corepack pnpm geo mcp-config
 
 挂载后无需填写任何第三方 API Key，直接对你的本地 Agent 说：「新建客户 `https://your-site.com` 并做一轮零 Key GEO」，Agent 会自动完成建档、浏览器采集、官网体检、V2 指标计算，并将诊断、整改与报告草稿送入 Dashboard **「审批中心」** 等你拍板。
 
-### 2. Docker 一键启动（适合团队/服务器自部署）
+### 3. Docker 一键启动（适合团队/服务器自部署）
 
 参考 [Docker 一键启动](docs/docker-quickstart.md)：
 
@@ -140,7 +150,7 @@ bash docker/quickstart/start.sh
 
 Windows：`powershell -ExecutionPolicy Bypass -File docker/quickstart/start.ps1`。首次输入管理员邮箱即自动生成随机密钥并启动九个服务，访问 `http://localhost:8080/app/`。如需云端定时无人值守采集，可在「系统与接入 → 云端密钥与模型（可选）」按需填入 5 家联网 API 与 HRouter 密钥。
 
-### 3. 本地编译 macOS 桌面应用（`ZZ Geo.app`）与挂载本地 Runner
+### 4. 本地编译 macOS 桌面应用（`ZZ Geo.app`）与挂载本地 Runner
 
 - **编译直连本机后端的 macOS 桌面应用（`ZZ Geo.app`）**：
 
@@ -201,7 +211,7 @@ corepack pnpm license-check
 
 <div align="center">
 
-Made by **[honestTai](https://github.com/honestTai)** · [HRouter](https://hrouter.net/)
+Made by **[honestTai](https://github.com/honestTai)** · [hsocial](https://github.com/honestTai/hsocial) · [HRouter](https://hrouter.net/)
 
 **觉得有用，欢迎 Star；有想法，欢迎到 Issues 交流。**
 
