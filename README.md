@@ -16,6 +16,7 @@
 [![Docs](https://img.shields.io/badge/user%20guide-23%20chapters-lightgrey?style=flat-square)](docs/user-guide.md)
 [![Self-hosted](https://img.shields.io/badge/deploy-Docker%20%C2%B7%20Desktop-2496ED?style=flat-square)](docs/docker-quickstart.md)
 [![Desktop Workbench](https://img.shields.io/badge/workbench-hsocial%20(Zero--Config)-111827?style=flat-square)](https://github.com/honestTai/hsocial)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-honesttai-geo-console-b968c78f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-honesttai-geo-console-b968c78f)
 
 **[Quick start](#-quick-start) · [Live HRouter Case Study](#-live-case-study-hrouter-zero-key-geo-round-1) · [Capabilities](#-capabilities) · [Zero-Key MCP Architecture](#-zero-key-mcp--multi-agent-platform) · [Docs](#-documentation)**
 

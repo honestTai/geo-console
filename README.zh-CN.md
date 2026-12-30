@@ -16,6 +16,7 @@
 [![操作手册](https://img.shields.io/badge/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C-23%20%E7%AB%A0-lightgrey?style=flat-square)](docs/user-guide.md)
 [![自行部署](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-Docker%20%C2%B7%20%E6%9C%AC%E6%9C%BA%E6%A1%8C%E9%9D%A2-2496ED?style=flat-square)](docs/docker-quickstart.md)
 [![桌面工作台](https://img.shields.io/badge/%E6%A1%8C%E9%9D%A2%E5%B7%A5%E4%BD%9C%E5%8F%B0-hsocial%20%E5%85%8D%E9%85%8D%E7%BD%AE-111827?style=flat-square)](https://github.com/honestTai/hsocial)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-honesttai-geo-console-b968c78f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-honesttai-geo-console-b968c78f)
 
 **[快速开始](#-快速开始) · [HRouter 真实实测案例](#-真实实战案例hrouter-首轮零-key-geo-公开实测) · [核心能力](#-核心能力) · [零 Key MCP 架构](#-纯-mcp-零-key-与多-agent-协作平台) · [开发文档](#-开发文档)**
 
